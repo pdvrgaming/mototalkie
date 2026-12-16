@@ -293,6 +293,90 @@
       --meter-seg: repeating-linear-gradient(90deg, transparent 0 6px, rgba(255,255,255,0.3) 6px 8px);
     }
 
+    /* --- 5. MIL-SPEC OPS (NVG Phosphor Night / Desert Coyote Day + Tactical Cut) --- */
+    html[data-theme="mil-spec"][data-mode="dark"] {
+      --bg-page: #070a06;
+      --bg-app: #0f140d;
+      --bg-card: #161d13;
+      --bg-input: #0a0e09;
+      --bg-sec: #202a1b;
+      --bg-nav: #0b0f09;
+      --border-app: #3b4a30;
+      --border-card: #435337;
+      --border-input: #526643;
+      --text-main: #ecf3e6;
+      --text-muted: #aebc9f;
+      --text-dim: #7f8f71;
+      --lcd-bg: #081205;
+      --lcd-border: #4d7c0f;
+      --lcd-text: #bef264;
+      --lcd-sub: #84cc16;
+      --lcd-pattern:
+        linear-gradient(rgba(132, 204, 22, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(132, 204, 22, 0.05) 1px, transparent 1px);
+      --app-pattern:
+        linear-gradient(rgba(132, 204, 22, 0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(132, 204, 22, 0.025) 1px, transparent 1px);
+      --accent: #a3e635;
+      --accent-ink: #081003;
+      --accent-text: #bef264;
+      --accent-2: #eab308;
+      --accent-2-ink: #130e02;
+      --accent-2-text: #fde047;
+      --bezel-bg: linear-gradient(145deg, #283321, #11170e);
+      --bezel-border: #556846;
+      --radius-card: 2px;
+      --radius-btn: 2px;
+      --card-shadow: inset 0 1px 0 rgba(190, 242, 100, 0.08), 0 4px 12px rgba(0, 0, 0, 0.55);
+      --meter-seg: repeating-linear-gradient(90deg, transparent 0 5px, rgba(0,0,0,0.6) 5px 7px);
+    }
+
+    html[data-theme="mil-spec"][data-mode="light"] {
+      --bg-page: #c4b596;
+      --bg-app: #dfd4bc;
+      --bg-card: #ece4d2;
+      --bg-input: #f7f3e8;
+      --bg-sec: #cfc2a4;
+      --bg-nav: #e7decb;
+      --border-app: #7c6f52;
+      --border-card: #8c7e5e;
+      --border-input: #6d6248;
+      --text-main: #1b1912;
+      --text-muted: #3d3728;
+      --text-dim: #544d39;
+      --lcd-bg: #c6ceab;
+      --lcd-border: #4b5528;
+      --lcd-text: #141c06;
+      --lcd-sub: #2d3812;
+      --lcd-pattern:
+        linear-gradient(rgba(20, 28, 6, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(20, 28, 6, 0.06) 1px, transparent 1px);
+      --app-pattern: repeating-linear-gradient(-45deg, rgba(61, 55, 40, 0.025) 0 3px, transparent 3px 9px);
+      --accent: #3f6212;
+      --accent-ink: #ffffff;
+      --accent-text: #365314;
+      --accent-2: #9a3412;
+      --accent-2-ink: #ffffff;
+      --accent-2-text: #7c2d12;
+      --bezel-bg: linear-gradient(145deg, #c6b898, #9b8d6c);
+      --bezel-border: #5c5139;
+      --radius-card: 2px;
+      --radius-btn: 2px;
+      --card-shadow: inset 0 1px 0 rgba(255,255,255,0.65), 2px 2px 0 #7c6f52;
+      --meter-seg: repeating-linear-gradient(90deg, transparent 0 5px, rgba(255,255,255,0.35) 5px 7px);
+    }
+
+    html[data-theme="mil-spec"] .app-shell { background-size: 18px 18px; }
+    html[data-theme="mil-spec"] .radio-lcd { background-size: 14px 14px; }
+    html[data-theme="mil-spec"] .card,
+    html[data-theme="mil-spec"] .radio-lcd,
+    html[data-theme="mil-spec"] .tactile-btn {
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    }
+    html[data-theme="mil-spec"] .ptt-outer-ring {
+      border-style: dashed;
+    }
+
     *, *::before, *::after { box-sizing: border-box; }
 
     html, body {
@@ -585,6 +669,55 @@
       width: 0%;
       background: var(--accent-2);
       transition: width 60ms linear;
+    }
+
+    /* QUICK VOICE BAR DIRECTLY BELOW LCD */
+    .quick-voice-bar {
+      flex-shrink: 0;
+      margin: 6px 12px 0;
+      padding: 5px 10px;
+      border-radius: var(--radius-btn);
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      box-shadow: var(--card-shadow);
+    }
+    .voice-bar-label {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      color: var(--accent-text);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .voice-select {
+      padding: 6px 8px;
+      font-size: 11px;
+      min-height: 32px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    /* DSP CONTROLS IN SETTINGS */
+    .dsp-preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .dsp-slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 2px;
+    }
+    .dsp-range {
+      width: 100%;
+      accent-color: var(--accent);
+      height: 18px;
+      cursor: pointer;
     }
 
     /* MAIN VIEWPORT */
@@ -1164,6 +1297,14 @@
       </div>
     </section>
 
+    <!-- QUICK VOICE TARGET DROPDOWN DIRECTLY BELOW LCD -->
+    <div id="quickVoiceBar" class="quick-voice-bar hidden">
+      <label for="voiceTargetSelect" class="mono voice-bar-label">VOICE TX</label>
+      <select id="voiceTargetSelect" class="mono field-select voice-select">
+        <option value="ALL">ALL (GROUP)</option>
+      </select>
+    </div>
+
     <!-- MAIN VIEWPORT -->
     <div class="app-viewport">
 
@@ -1209,10 +1350,11 @@
             </div>
           </div>
 
-          <div class="card" style="flex-direction:row;align-items:center;">
+          <div class="card" style="flex-direction:row;align-items:center;gap:6px;">
             <label for="joinCodeInput" class="visually-hidden">4-Digit Channel Code</label>
-            <input id="joinCodeInput" type="text" inputmode="numeric" maxlength="4" placeholder="CODE" class="mono field-input code-input" style="flex:1;" />
-            <button type="button" id="btnJoinByCode" class="tactile-btn btn-emerald mono" style="padding:10px 20px;font-size:12px;">LOCK</button>
+            <input id="joinCodeInput" type="text" inputmode="numeric" maxlength="4" placeholder="CODE" class="mono field-input code-input" style="flex:1;min-width:0;" />
+            <button type="button" id="btnJoinScanQr" class="mini-btn mini-btn-amber mono" style="min-height:44px;padding:0 12px;">SCAN QR</button>
+            <button type="button" id="btnJoinByCode" class="tactile-btn btn-emerald mono" style="padding:10px 18px;font-size:12px;">LOCK</button>
           </div>
 
           <details id="offlineJoinDetails" class="card">
@@ -1230,6 +1372,7 @@
               </div>
               <div id="clientScannerWrap" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
                 <video id="clientScannerVideo" class="scanner-video" autoplay playsinline muted></video>
+                <div id="clientScanStatus" class="mono" style="font-size:10px;font-weight:800;color:var(--accent-text);text-align:center;">POINT CAMERA AT QR</div>
                 <button type="button" id="btnStopClientScan" class="mini-btn mono">STOP CAMERA</button>
               </div>
               <details>
@@ -1295,6 +1438,7 @@
                 <button type="button" id="btnHostScanRiderQr" class="mini-btn mini-btn-amber mono" style="padding:9px;">1. SCAN RIDER QR</button>
                 <div id="hostScannerWrap" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
                   <video id="hostScannerVideo" class="scanner-video" autoplay playsinline muted></video>
+                  <div id="hostScanStatus" class="mono" style="font-size:10px;font-weight:800;color:var(--accent-text);text-align:center;">POINT CAMERA AT RIDER QR</div>
                   <button type="button" id="btnStopHostScan" class="mini-btn mono">STOP CAMERA</button>
                 </div>
                 <div id="hostAnswerQrWrap" class="hidden" style="display:flex;flex-direction:column;align-items:center;gap:6px;">
@@ -1371,7 +1515,7 @@
         </div>
       </section>
 
-      <!-- TAB 5: AUDIO & REDESIGNED THEMES -->
+      <!-- TAB 5: SETTINGS (DEVICES, DSP FILTERS & THEMES) -->
       <section id="tabSetup" class="tab-pane hidden">
         <div class="card">
           <div class="row-between">
@@ -1391,10 +1535,46 @@
         </div>
 
         <div class="card">
-          <span class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);letter-spacing:0.1em;">DSP &amp; ECHO CONTROL</span>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <button type="button" id="btnToggleEchoGuard" aria-pressed="true" class="mini-btn mini-btn-active mono" style="padding:10px;">ECHO GUARD: ON</button>
-            <button type="button" id="btnToggleRadioFx" aria-pressed="false" class="mini-btn mono" style="padding:10px;">RADIO FX: OFF</button>
+          <div class="row-between">
+            <span class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);letter-spacing:0.1em;">DSP VOICE FILTERS</span>
+            <span id="dspActiveBadge" class="mono" style="font-size:10px;font-weight:800;color:var(--accent-text);">BYPASS</span>
+          </div>
+
+          <div class="dsp-preset-grid" id="dspPresetGrid">
+            <button type="button" class="mini-btn mini-btn-amber mono" data-dsp-preset="BYPASS">BYPASS</button>
+            <button type="button" class="mini-btn mono" data-dsp-preset="VHF">VHF RADIO</button>
+            <button type="button" class="mini-btn mono" data-dsp-preset="WIND">HELMET WIND</button>
+            <button type="button" class="mini-btn mono" data-dsp-preset="PRO">INTERCOM PRO</button>
+          </div>
+
+          <div class="dsp-slider-row">
+            <div class="row-between">
+              <label for="dspHpfRange" class="mono" style="font-size:10px;color:var(--text-muted);">HIGH-PASS (WIND CUT)</label>
+              <span id="dspHpfVal" class="mono" style="font-size:10px;font-weight:800;color:var(--text-main);">80 Hz</span>
+            </div>
+            <input id="dspHpfRange" type="range" min="80" max="600" step="10" value="80" class="dsp-range" />
+          </div>
+
+          <div class="dsp-slider-row">
+            <div class="row-between">
+              <label for="dspLpfRange" class="mono" style="font-size:10px;color:var(--text-muted);">LOW-PASS (HISS CUT)</label>
+              <span id="dspLpfVal" class="mono" style="font-size:10px;font-weight:800;color:var(--text-main);">8000 Hz</span>
+            </div>
+            <input id="dspLpfRange" type="range" min="1800" max="8000" step="100" value="8000" class="dsp-range" />
+          </div>
+
+          <div class="dsp-slider-row">
+            <div class="row-between">
+              <label for="dspGateRange" class="mono" style="font-size:10px;color:var(--text-muted);">NOISE GATE</label>
+              <span id="dspGateVal" class="mono" style="font-size:10px;font-weight:800;color:var(--text-main);">OFF</span>
+            </div>
+            <input id="dspGateRange" type="range" min="0" max="35" step="1" value="0" class="dsp-range" />
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding-top:2px;">
+            <button type="button" id="btnToggleEchoGuard" aria-pressed="true" class="mini-btn mini-btn-active mono" style="padding:8px 4px;font-size:9px;">ECHO GUARD: ON</button>
+            <button type="button" id="btnToggleComp" aria-pressed="false" class="mini-btn mono" style="padding:8px 4px;font-size:9px;">COMP: OFF</button>
+            <button type="button" id="btnToggleSquelch" aria-pressed="false" class="mini-btn mono" style="padding:8px 4px;font-size:9px;">SQUELCH: OFF</button>
           </div>
         </div>
 
@@ -1419,6 +1599,10 @@
             <button type="button" class="skin-card mono" data-skin-pick="retro">
               <span>RETRO 80s</span>
               <span style="font-size:9px;color:var(--text-dim);">WALKIE BOX</span>
+            </button>
+            <button type="button" class="skin-card mono" data-skin-pick="mil-spec" style="grid-column:1 / -1;">
+              <span>MIL-SPEC OPS</span>
+              <span style="font-size:9px;color:var(--text-dim);">NVG PHOSPHOR NIGHT / DESERT COYOTE DAY</span>
             </button>
           </div>
         </div>
@@ -1453,7 +1637,7 @@
 
       <button type="button" class="nav-btn mono" data-tab="SETUP" id="navBtnSetup">
         <svg width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75"/></svg>
-        <span>AUDIO</span>
+        <span>SETTINGS</span>
       </button>
     </nav>
 
@@ -1482,12 +1666,13 @@
         rtcpMuxPolicy: "require"
       };
 
-      const THEMES = ["tactical", "moto", "stealth", "retro"];
+      const THEMES = ["tactical", "moto", "stealth", "retro", "mil-spec"];
       const THEME_COLORS = {
         tactical: { dark: "#14171c", light: "#ebe6da" },
         moto:     { dark: "#121012", light: "#f3f4f6" },
         stealth:  { dark: "#0c1324", light: "#f4f8fc" },
-        retro:    { dark: "#1c1f1a", light: "#e5e0cf" }
+        retro:    { dark: "#1c1f1a", light: "#e5e0cf" },
+        "mil-spec": { dark: "#0f140d", light: "#dfd4bc" }
       };
 
       const defaultTag = "UNIT-" + Math.floor(10 + Math.random() * 89);
@@ -1511,6 +1696,12 @@
         isPttPressed: false,
         echoGuard: true,
         radioFx: false,
+        dspPreset: "BYPASS",
+        dspHpf: 80,
+        dspLpf: 8000,
+        dspGate: 0,
+        dspComp: false,
+        squelchTail: false,
         voiceTarget: "ALL",
         qrOpen: false,
         unreadChats: 0,
@@ -1565,6 +1756,8 @@
         roleBadge: document.getElementById("roleBadge"),
         lcdMainCode: document.getElementById("lcdMainCode"),
         lcdTargetLabel: document.getElementById("lcdTargetLabel"),
+        quickVoiceBar: document.getElementById("quickVoiceBar"),
+        voiceTargetSelect: document.getElementById("voiceTargetSelect"),
         hostQrBox: document.getElementById("hostQrBox"),
         activeHostShareBar: document.getElementById("activeHostShareBar"),
         activeHostCodeText: document.getElementById("activeHostCodeText"),
@@ -1608,8 +1801,16 @@
         remoteMeter: document.getElementById("remoteMeter"),
         activeMicLabel: document.getElementById("activeMicLabel"),
         activeSpeakerLabel: document.getElementById("activeSpeakerLabel"),
+        dspActiveBadge: document.getElementById("dspActiveBadge"),
+        dspHpfRange: document.getElementById("dspHpfRange"),
+        dspLpfRange: document.getElementById("dspLpfRange"),
+        dspGateRange: document.getElementById("dspGateRange"),
+        dspHpfVal: document.getElementById("dspHpfVal"),
+        dspLpfVal: document.getElementById("dspLpfVal"),
+        dspGateVal: document.getElementById("dspGateVal"),
         btnToggleEchoGuard: document.getElementById("btnToggleEchoGuard"),
-        btnToggleRadioFx: document.getElementById("btnToggleRadioFx"),
+        btnToggleComp: document.getElementById("btnToggleComp"),
+        btnToggleSquelch: document.getElementById("btnToggleSquelch"),
         chatTargetSelect: document.getElementById("chatTargetSelect"),
         chatMessages: document.getElementById("chatMessages"),
         chatInput: document.getElementById("chatInput"),
@@ -1628,8 +1829,10 @@
         clientOfflineQrBox: document.getElementById("clientOfflineQrBox"),
         clientScannerWrap: document.getElementById("clientScannerWrap"),
         clientScannerVideo: document.getElementById("clientScannerVideo"),
+        clientScanStatus: document.getElementById("clientScanStatus"),
         hostScannerWrap: document.getElementById("hostScannerWrap"),
         hostScannerVideo: document.getElementById("hostScannerVideo"),
+        hostScanStatus: document.getElementById("hostScanStatus"),
         hostAnswerQrWrap: document.getElementById("hostAnswerQrWrap"),
         hostAnswerQrBox: document.getElementById("hostAnswerQrBox"),
         hostRemoteOfferInput: document.getElementById("hostRemoteOfferInput"),
@@ -1847,6 +2050,7 @@
         el.screenIntercom.classList.toggle("hidden", screenName !== "INTERCOM");
 
         const activeIntercom = (screenName === "INTERCOM");
+        el.quickVoiceBar.classList.toggle("hidden", !activeIntercom);
         el.navBtnSquad.disabled = !activeIntercom;
         el.navBtnChat.disabled = !activeIntercom;
         el.navSquadBadge.classList.toggle("hidden", !activeIntercom);
@@ -2023,38 +2227,73 @@
         el.hostScannerWrap.classList.add("hidden");
       }
 
-      async function startCameraQrScan(videoEl, wrapEl, onDecoded) {
+      async function startCameraQrScan(videoEl, wrapEl, onDecoded, statusEl = null) {
         stopCameraScanner();
         if (!navigator.mediaDevices?.getUserMedia) return showBanner("CAMERA NEEDS HTTPS — USE KEY FALLBACK", true);
         try {
-          const camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+          const camStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+          });
           state.activeCameraStream = camStream;
           videoEl.srcObject = camStream;
           wrapEl.classList.remove("hidden");
+          if (statusEl) statusEl.textContent = "SCANNING CAMERA...";
           await videoEl.play();
 
-          const detector = ("BarcodeDetector" in window) ? new BarcodeDetector({ formats: ["qr_code"] }) : null;
+          let detector = null;
+          if ("BarcodeDetector" in window) {
+            try {
+              const formats = typeof BarcodeDetector.getSupportedFormats === "function"
+                ? await BarcodeDetector.getSupportedFormats()
+                : ["qr_code"];
+              if (formats.includes("qr_code")) detector = new BarcodeDetector({ formats: ["qr_code"] });
+            } catch (_) { detector = null; }
+          }
+
           const canvas = document.createElement("canvas");
           const ctx = canvas.getContext("2d", { willReadFrequently: true });
+          let frameCount = 0;
+          let handled = false;
+
+          const finishWithCode = (rawVal) => {
+            if (handled) return;
+            handled = true;
+            stopCameraScanner();
+            onDecoded(rawVal);
+          };
 
           const scanFrame = async () => {
-            if (!state.activeCameraStream) return;
+            if (!state.activeCameraStream || handled) return;
             if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
-              try {
-                if (detector) {
+              frameCount++;
+              // Run native BarcodeDetector on even frames (if supported) and jsQR on odd frames or always when detector is absent
+              let triedNative = false;
+              if (detector && (frameCount % 2 === 0)) {
+                try {
+                  triedNative = true;
                   const codes = await detector.detect(videoEl);
-                  if (codes?.length && codes[0].rawValue) { stopCameraScanner(); onDecoded(codes[0].rawValue); return; }
-                } else if (typeof jsQR !== "undefined") {
-                  canvas.width = videoEl.videoWidth;
-                  canvas.height = videoEl.videoHeight;
-                  ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-                  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                  const code = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
-                  if (code?.data) { stopCameraScanner(); onDecoded(code.data); return; }
-                }
-              } catch (_) {}
+                  if (codes?.length && codes[0].rawValue) return finishWithCode(codes[0].rawValue);
+                } catch (_) { detector = null; }
+              }
+              if ((!triedNative || !detector) && typeof jsQR !== "undefined") {
+                try {
+                  const maxDim = 720;
+                  const scale = Math.min(1, maxDim / Math.max(videoEl.videoWidth, videoEl.videoHeight));
+                  const w = Math.max(240, Math.round(videoEl.videoWidth * scale));
+                  const h = Math.max(240, Math.round(videoEl.videoHeight * scale));
+                  canvas.width = w;
+                  canvas.height = h;
+                  ctx.drawImage(videoEl, 0, 0, w, h);
+                  const img = ctx.getImageData(0, 0, w, h);
+                  const code = jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
+                  if (code?.data) return finishWithCode(code.data);
+                } catch (_) {}
+              }
             }
-            state.activeCameraLoop = requestAnimationFrame(scanFrame);
+            if (!handled && state.activeCameraStream) {
+              state.activeCameraLoop = requestAnimationFrame(scanFrame);
+            }
           };
           state.activeCameraLoop = requestAnimationFrame(scanFrame);
         } catch (_) {
@@ -2397,37 +2636,57 @@
         state.peers.forEach(peer => { if (peer.audioEl) applyOutputRoutingToElement(peer.audioEl); });
       });
 
+      function isDspGraphActive() {
+        return state.dspPreset !== "BYPASS" || state.dspHpf > 80 || state.dspLpf < 8000 || state.dspGate > 0 || state.dspComp;
+      }
+
+      function updateDspLiveParams() {
+        if (!state.dspNodes || !state.audioCtx) return;
+        const now = state.audioCtx.currentTime;
+        state.dspNodes.hp.frequency.setTargetAtTime(state.dspHpf, now, 0.02);
+        state.dspNodes.lp.frequency.setTargetAtTime(state.dspLpf, now, 0.02);
+        state.dspNodes.comp.threshold.setTargetAtTime(state.dspComp ? -24 : 0, now, 0.02);
+        state.dspNodes.comp.ratio.setTargetAtTime(state.dspComp ? 8 : 1, now, 0.02);
+        state.dspNodes.shaper.curve = (state.dspPreset === "VHF") ? state.dspNodes.vhfCurve : state.dspNodes.linearCurve;
+        if (state.dspGate <= 0) state.dspNodes.gateGain.gain.setTargetAtTime(1.0, now, 0.02);
+      }
+
       function buildOutgoingStream() {
         cleanupDspNodes();
         if (!state.rawMicStream) return null;
-        if (!state.radioFx) { state.localStream = state.rawMicStream; return state.localStream; }
+        if (!isDspGraphActive()) { state.localStream = state.rawMicStream; return state.localStream; }
         try {
           ensureAudioContextUnlocked();
           const ctx = state.audioCtx;
           const src = ctx.createMediaStreamSource(state.rawMicStream);
           const hp = ctx.createBiquadFilter();
           hp.type = "highpass";
-          hp.frequency.value = 350;
+          hp.frequency.value = state.dspHpf;
           const lp = ctx.createBiquadFilter();
           lp.type = "lowpass";
-          lp.frequency.value = 2800;
+          lp.frequency.value = state.dspLpf;
           const shaper = ctx.createWaveShaper();
-          const curve = new Float32Array(256);
+          const vhfCurve = new Float32Array(256);
+          const linearCurve = new Float32Array(256);
           for (let i = 0; i < 256; i++) {
             const x = (i * 2) / 256 - 1;
-            curve[i] = ((3 + 12) * x * 20 * (Math.PI / 180)) / (Math.PI + 12 * Math.abs(x));
+            linearCurve[i] = x;
+            vhfCurve[i] = ((3 + 12) * x * 20 * (Math.PI / 180)) / (Math.PI + 12 * Math.abs(x));
           }
-          shaper.curve = curve;
+          shaper.curve = (state.dspPreset === "VHF") ? vhfCurve : linearCurve;
           const comp = ctx.createDynamicsCompressor();
-          comp.threshold.value = -24;
-          comp.ratio.value = 8;
+          comp.threshold.value = state.dspComp ? -24 : 0;
+          comp.ratio.value = state.dspComp ? 8 : 1;
+          const gateGain = ctx.createGain();
+          gateGain.gain.value = 1.0;
           const dest = ctx.createMediaStreamDestination();
           src.connect(hp);
           hp.connect(lp);
           lp.connect(shaper);
           shaper.connect(comp);
-          comp.connect(dest);
-          state.dspNodes = { src, hp, lp, shaper, comp, dest };
+          comp.connect(gateGain);
+          gateGain.connect(dest);
+          state.dspNodes = { src, hp, lp, shaper, vhfCurve, linearCurve, comp, gateGain, dest };
           state.localStream = dest.stream;
           return state.localStream;
         } catch (_) {
@@ -2502,12 +2761,33 @@
           }
         }
         if (!opusPt) return sdp;
+
+        // Collect ICE candidates and prioritize private LAN IPv4 UDP host candidates to shrink QR density
+        const rawCands = lines.filter(l => l.startsWith("a=candidate:"));
+        const ipv4UdpHosts = rawCands.filter(c => {
+          const p = c.split(" ");
+          return p.length >= 8 && p[2].toLowerCase() === "udp" && p[7] === "host" && !p[4].includes(":");
+        });
+        ipv4UdpHosts.sort((a, b) => {
+          const score = (line) => {
+            const ip = line.split(" ")[4] || "";
+            if (ip.startsWith("192.168.")) return 3;
+            if (ip.startsWith("10.")) return 2;
+            if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(ip)) return 2;
+            return 0;
+          };
+          return score(b) - score(a);
+        });
+        const keptCands = new Set((ipv4UdpHosts.length ? ipv4UdpHosts : rawCands).slice(0, 4));
+
         const out = [];
         for (const l of lines) {
           if (l.startsWith("m=audio ")) { const p = l.split(" "); out.push([p[0], p[1], p[2], opusPt].join(" ")); continue; }
           if (l.startsWith("a=rtpmap:") || l.startsWith("a=fmtp:") || l.startsWith("a=rtcp-fb:")) {
             if (l.split(":")[1].split(" ")[0] !== opusPt) continue;
           }
+          if (l.startsWith("a=candidate:") && !keptCands.has(l)) continue;
+          if (l.startsWith("a=extmap:")) continue;
           out.push(l);
         }
         return out.join("\r\n");
@@ -2638,8 +2918,11 @@
 
         pc.ontrack = async (event) => {
           if (event.track && event.track.kind !== "audio") return;
+          if (event.track) event.track.enabled = !session.mutedByHost;
           const remoteStream = (event.streams && event.streams[0]) ? event.streams[0] : new MediaStream([event.track]);
           if (audioEl.srcObject !== remoteStream) audioEl.srcObject = remoteStream;
+          audioEl.muted = Boolean(session.mutedByHost);
+          if (session.mutedByHost) audioEl.volume = 0;
           await applyOutputRoutingToElement(audioEl);
           try { await audioEl.play(); } catch (_) { showBanner("TAP SCREEN TO UNLOCK RX AUDIO", false); }
           registerRxAnalyser(remotePeerId, remoteStream);
@@ -2821,6 +3104,11 @@
         if (msg.type === "ROSTER_SYNC" && state.role === "CLIENT" && msg.rideCode === state.rideCode) {
           const roster = Array.isArray(msg.roster) ? msg.roster : [];
           state.rosterSnapshot = roster;
+          const selfEntry = roster.find(r => r.peerId === state.peerId);
+          if (selfEntry && typeof selfEntry.mutedByHost === "boolean" && selfEntry.mutedByHost !== state.forceMutedByHost) {
+            state.forceMutedByHost = selfEntry.mutedByHost;
+            applyMicrophoneGate();
+          }
           await reconcileClientMeshFromRoster(roster);
           renderConnectedRoster();
           updateChatTargets();
@@ -2848,10 +3136,35 @@
         }
         for (const item of roster) {
           if (item.peerId === state.peerId || item.role === "HOST") continue;
-          if (!state.peers.has(item.peerId) && state.peerId < item.peerId) {
-            getOrCreatePeerSession(item.peerId, item.callsign, "UNIT");
+          let p = state.peers.get(item.peerId);
+          if (!p && state.peerId < item.peerId) {
+            p = getOrCreatePeerSession(item.peerId, item.callsign, "UNIT");
             await initiateOfferToPeer(item.peerId, false);
           }
+          if (p && typeof item.mutedByHost === "boolean") {
+            p.mutedByHost = item.mutedByHost;
+            if (p.audioEl) {
+              p.audioEl.muted = p.mutedByHost;
+              if (p.mutedByHost) p.audioEl.volume = 0;
+            }
+            p.pc.getReceivers().forEach(r => { if (r.track && r.track.kind === "audio") r.track.enabled = !p.mutedByHost; });
+          }
+        }
+      }
+
+      function updateVoiceTargetSelect() {
+        const prev = state.voiceTarget || "ALL";
+        el.voiceTargetSelect.innerHTML = `<option value="ALL">ALL (GROUP)</option>`;
+        state.peers.forEach((peer) => {
+          const vOpt = document.createElement("option");
+          vOpt.value = peer.peerId;
+          vOpt.textContent = `@${peer.callsign}`;
+          el.voiceTargetSelect.appendChild(vOpt);
+        });
+        if ([...el.voiceTargetSelect.options].some(o => o.value === prev)) {
+          el.voiceTargetSelect.value = prev;
+        } else {
+          el.voiceTargetSelect.value = "ALL";
         }
       }
 
@@ -2864,12 +3177,22 @@
         el.voiceTargetStatus.textContent = `VOICE → ${label}`;
         el.lcdTargetLabel.textContent = state.voiceTarget === "ALL" ? "NODES / RTT" : `TX → ${label}`;
         el.btnVoiceAll.classList.toggle("mini-btn-active", state.voiceTarget === "ALL");
+        if (el.voiceTargetSelect && [...el.voiceTargetSelect.options].some(o => o.value === state.voiceTarget)) {
+          el.voiceTargetSelect.value = state.voiceTarget;
+        }
         renderConnectedRoster();
       }
 
       el.btnVoiceAll.addEventListener("click", () => {
         setVoiceTarget("ALL");
         showBanner("VOICE: GROUP (ALL)", false, false);
+      });
+
+      el.voiceTargetSelect.addEventListener("change", () => {
+        const next = el.voiceTargetSelect.value || "ALL";
+        setVoiceTarget(next);
+        const label = next === "ALL" ? "GROUP (ALL)" : "@" + (state.peers.get(next)?.callsign || "RIDER");
+        showBanner(`VOICE → ${label}`, false, false);
       });
 
       function openDmWithPeer(peerId) {
@@ -2882,6 +3205,7 @@
       }
 
       function updateChatTargets() {
+        updateVoiceTargetSelect();
         const prevChat = el.chatTargetSelect.value || "ALL";
         el.chatTargetSelect.innerHTML = `<option value="ALL">TO: GROUP (ALL)</option>`;
         state.peers.forEach((peer) => {
@@ -2978,8 +3302,8 @@
       // 10. SQUAD ROSTER WITH QUICK VOICE SELECT, QUICK DM & MODERATION
       // =========================================================================
       function buildRosterSnapshot() {
-        const snapshot = [{ peerId: state.peerId, callsign: getCleanCallsign(), role: "HOST", muted: !isLocallyTransmitting() }];
-        state.peers.forEach(p => snapshot.push({ peerId: p.peerId, callsign: p.callsign, role: "UNIT", muted: p.mutedByHost || p.selfMuted }));
+        const snapshot = [{ peerId: state.peerId, callsign: getCleanCallsign(), role: "HOST", muted: !isLocallyTransmitting(), mutedByHost: false }];
+        state.peers.forEach(p => snapshot.push({ peerId: p.peerId, callsign: p.callsign, role: "UNIT", muted: p.mutedByHost || p.selfMuted, mutedByHost: Boolean(p.mutedByHost) }));
         return snapshot;
       }
 
@@ -3124,7 +3448,13 @@
         const peer = state.peers.get(targetPeerId);
         if (!peer) return;
         peer.mutedByHost = !peer.mutedByHost;
-        if (peer.audioEl) peer.audioEl.muted = peer.mutedByHost;
+        if (peer.audioEl) {
+          peer.audioEl.muted = peer.mutedByHost;
+          peer.audioEl.volume = peer.mutedByHost ? 0 : 1.0;
+        }
+        peer.pc.getReceivers().forEach(r => {
+          if (r.track && r.track.kind === "audio") r.track.enabled = !peer.mutedByHost;
+        });
         playRadioBeep(peer.mutedByHost ? 800 : 1250, 0.05);
         sendSignal({ type: "MOD_MUTE", to: targetPeerId, rideCode: state.rideCode, muted: peer.mutedByHost });
         renderConnectedRoster();
@@ -3151,23 +3481,90 @@
       }
 
       // =========================================================================
-      // 11. TX MODE, ECHO GUARD & RADIO FX TOGGLES
+      // 11. TX MODE, ECHO GUARD & DSP VOICE FILTERS
       // =========================================================================
+      const DSP_PRESETS = {
+        BYPASS: { hpf: 80,  lpf: 8000, gate: 0,  comp: false, squelch: false },
+        VHF:    { hpf: 350, lpf: 2800, gate: 8,  comp: true,  squelch: true  },
+        WIND:   { hpf: 320, lpf: 5200, gate: 14, comp: true,  squelch: false },
+        PRO:    { hpf: 160, lpf: 6500, gate: 8,  comp: true,  squelch: false }
+      };
+
+      function syncDspUi(rebuildTrack = false) {
+        el.dspHpfRange.value = String(state.dspHpf);
+        el.dspLpfRange.value = String(state.dspLpf);
+        el.dspGateRange.value = String(state.dspGate);
+        el.dspHpfVal.textContent = `${state.dspHpf} Hz`;
+        el.dspLpfVal.textContent = `${state.dspLpf} Hz`;
+        el.dspGateVal.textContent = state.dspGate > 0 ? `${state.dspGate}%` : "OFF";
+        el.dspActiveBadge.textContent = state.dspPreset;
+
+        document.querySelectorAll("[data-dsp-preset]").forEach(btn => {
+          btn.classList.toggle("mini-btn-amber", btn.getAttribute("data-dsp-preset") === state.dspPreset);
+        });
+
+        el.btnToggleComp.setAttribute("aria-pressed", String(state.dspComp));
+        el.btnToggleComp.textContent = `COMP: ${state.dspComp ? "ON" : "OFF"}`;
+        el.btnToggleComp.classList.toggle("mini-btn-active", state.dspComp);
+
+        el.btnToggleSquelch.setAttribute("aria-pressed", String(state.squelchTail));
+        el.btnToggleSquelch.textContent = `SQUELCH: ${state.squelchTail ? "ON" : "OFF"}`;
+        el.btnToggleSquelch.classList.toggle("mini-btn-amber", state.squelchTail);
+
+        state.radioFx = isDspGraphActive();
+        const needsGraph = isDspGraphActive();
+        if (rebuildTrack || Boolean(state.dspNodes) !== needsGraph) {
+          if (state.rawMicStream) syncOutgoingTrackToPeers();
+        } else {
+          updateDspLiveParams();
+        }
+      }
+
+      document.getElementById("dspPresetGrid").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-dsp-preset]");
+        if (!btn) return;
+        const key = btn.getAttribute("data-dsp-preset");
+        const cfg = DSP_PRESETS[key];
+        if (!cfg) return;
+        state.dspPreset = key;
+        state.dspHpf = cfg.hpf;
+        state.dspLpf = cfg.lpf;
+        state.dspGate = cfg.gate;
+        state.dspComp = cfg.comp;
+        state.squelchTail = cfg.squelch;
+        syncDspUi(true);
+        playRadioBeep(key === "BYPASS" ? 900 : 1400, 0.05);
+      });
+
+      const onCustomDspSlider = () => {
+        state.dspPreset = "CUSTOM";
+        state.dspHpf = Number(el.dspHpfRange.value) || 80;
+        state.dspLpf = Number(el.dspLpfRange.value) || 8000;
+        state.dspGate = Number(el.dspGateRange.value) || 0;
+        syncDspUi(false);
+      };
+      el.dspHpfRange.addEventListener("input", onCustomDspSlider);
+      el.dspLpfRange.addEventListener("input", onCustomDspSlider);
+      el.dspGateRange.addEventListener("input", onCustomDspSlider);
+
+      el.btnToggleComp.addEventListener("click", () => {
+        state.dspComp = !state.dspComp;
+        if (state.dspPreset === "BYPASS" && state.dspComp) state.dspPreset = "CUSTOM";
+        syncDspUi(false);
+      });
+
+      el.btnToggleSquelch.addEventListener("click", () => {
+        state.squelchTail = !state.squelchTail;
+        syncDspUi(false);
+        playRadioBeep(state.squelchTail ? 1350 : 850, 0.04);
+      });
+
       el.btnToggleEchoGuard.addEventListener("click", () => {
         state.echoGuard = !state.echoGuard;
         el.btnToggleEchoGuard.setAttribute("aria-pressed", String(state.echoGuard));
         el.btnToggleEchoGuard.textContent = `ECHO GUARD: ${state.echoGuard ? "ON" : "OFF"}`;
         el.btnToggleEchoGuard.classList.toggle("mini-btn-active", state.echoGuard);
         applyRemoteEchoDucking(false);
-      });
-
-      el.btnToggleRadioFx.addEventListener("click", () => {
-        state.radioFx = !state.radioFx;
-        el.btnToggleRadioFx.setAttribute("aria-pressed", String(state.radioFx));
-        el.btnToggleRadioFx.textContent = `RADIO FX: ${state.radioFx ? "VHF" : "OFF"}`;
-        el.btnToggleRadioFx.classList.toggle("mini-btn-amber", state.radioFx);
-        syncOutgoingTrackToPeers();
-        playRadioBeep(state.radioFx ? 1400 : 900, 0.05);
       });
 
       function setTxMode(mode) {
@@ -3252,7 +3649,7 @@
         if (state.txMode !== "PTT" || state.forceMutedByHost) return;
         e.preventDefault();
         state.isPttPressed = true;
-        playRadioBeep(state.radioFx ? 1550 : 1350, 0.04);
+        playRadioBeep(state.squelchTail ? 1550 : 1350, 0.04);
         applyMicrophoneGate();
         notifyMuteState();
       });
@@ -3260,7 +3657,7 @@
       const releasePtt = () => {
         if (state.txMode !== "PTT" || !state.isPttPressed) return;
         state.isPttPressed = false;
-        if (state.radioFx) playSquelchTail();
+        if (state.squelchTail) playSquelchTail();
         else playRadioBeep(750, 0.05);
         applyMicrophoneGate();
         notifyMuteState();
@@ -3376,16 +3773,36 @@
         try {
           const token = await prepareClientOfflineOffer();
           el.clientOfflineQrWrap.classList.remove("hidden");
-          const ok = renderQrInto(el.clientOfflineQrBox, token, 176, true);
+          const ok = renderQrInto(el.clientOfflineQrBox, token, 204, true);
           showBanner(ok ? "OFFLINE QR READY FOR HOST TO SCAN" : "QR TOO LARGE — USE MANUAL KEY", !ok);
         } catch (err) { showBanner(err && err.message ? err.message : "MIC REQUIRED", true); }
+      });
+
+      document.getElementById("btnJoinScanQr").addEventListener("click", () => {
+        document.getElementById("offlineJoinDetails").open = true;
+        startCameraQrScan(el.clientScannerVideo, el.clientScannerWrap, async (decoded) => {
+          const raw = (decoded || "").trim();
+          const urlMatch = raw.match(/[?&]join=(\d{4})/);
+          if (urlMatch) {
+            el.joinCodeInput.value = urlMatch[1];
+            joinDiscoveredRide(urlMatch[1]);
+          } else if (/^\d{4}$/.test(raw)) {
+            el.joinCodeInput.value = raw;
+            joinDiscoveredRide(raw);
+          } else if (raw.startsWith("BTZ1:") || raw.startsWith("{")) {
+            try { await acceptClientOfflineAnswer(raw); showBanner("OFFLINE P2P LINKED", false); }
+            catch (_) { showBanner("TAP 1. SHOW MY QR FIRST FOR OFFLINE PAIR", true); }
+          } else {
+            showBanner("UNRECOGNIZED BIKE-TALK QR", true);
+          }
+        }, el.clientScanStatus);
       });
 
       document.getElementById("btnClientScanHostQr").addEventListener("click", () => {
         startCameraQrScan(el.clientScannerVideo, el.clientScannerWrap, async (decoded) => {
           try { await acceptClientOfflineAnswer(decoded); showBanner("OFFLINE P2P LINKED", false); }
-          catch (_) { showBanner("INVALID HOST QR", true); }
-        });
+          catch (_) { showBanner("INVALID HOST QR — SHOW MY QR FIRST", true); }
+        }, el.clientScanStatus);
       });
 
       document.getElementById("btnStopClientScan").addEventListener("click", stopCameraScanner);
@@ -3406,10 +3823,10 @@
           try {
             const ansToken = await processHostOfflineOffer(decoded);
             el.hostAnswerQrWrap.classList.remove("hidden");
-            const ok = renderQrInto(el.hostAnswerQrBox, ansToken, 176, true);
+            const ok = renderQrInto(el.hostAnswerQrBox, ansToken, 204, true);
             showBanner(ok ? "SHOW ANSWER QR TO RIDER" : "QR TOO LARGE — USE MANUAL KEY", !ok);
-          } catch (_) { showBanner("INVALID RIDER QR", true); }
-        });
+          } catch (_) { showBanner("NEED RIDER'S '1. SHOW MY QR' CODE", true); }
+        }, el.hostScanStatus);
       });
 
       document.getElementById("btnStopHostScan").addEventListener("click", stopCameraScanner);
@@ -3572,9 +3989,14 @@
             analyser.getByteFrequencyData(data);
             let sum = 0;
             for (let i = 0; i < data.length; i++) sum += data[i];
-            const pct = isLocallyTransmitting() ? Math.min(100, Math.round(((sum / data.length) / 85) * 100)) : 0;
+            const rawPct = Math.min(100, Math.round(((sum / data.length) / 85) * 100));
+            const pct = isLocallyTransmitting() ? rawPct : 0;
             el.localMeter.style.width = pct + "%";
-            if (pct > 18) state.lastLocalSpeechAt = Date.now();
+            if (rawPct > Math.max(18, state.dspGate)) state.lastLocalSpeechAt = Date.now();
+            if (state.dspNodes && state.audioCtx && state.dspGate > 0) {
+              const gateHold = (rawPct >= state.dspGate) || ((Date.now() - state.lastLocalSpeechAt) < 280);
+              state.dspNodes.gateGain.gain.setTargetAtTime(gateHold ? 1.0 : 0.0, state.audioCtx.currentTime, gateHold ? 0.015 : 0.06);
+            }
             applyRemoteEchoDucking((Date.now() - state.lastLocalSpeechAt) < 350);
             requestAnimationFrame(tick);
           };
@@ -3684,6 +4106,7 @@
         state.forceMutedByHost = false;
         state.isPttPressed = false;
         state.voiceTarget = "ALL";
+        if (el.voiceTargetSelect) el.voiceTargetSelect.innerHTML = `<option value="ALL">ALL (GROUP)</option>`;
         state.unreadChats = 0;
         el.navChatBadge.classList.add("hidden");
         el.voiceTargetStatus.textContent = "VOICE → ALL (GROUP)";
