@@ -8,6 +8,8 @@ interface SquadTabProps {
   visible: boolean;
   isHost: boolean;
   rideCode: string;
+  lanIp: string;
+  wsPort: number;
   qrOpen: boolean;
   onToggleQr: (open: boolean) => void;
   rosterCards: PeerCardView[];
@@ -28,6 +30,8 @@ export const SquadTab: React.FC<SquadTabProps> = ({
   visible,
   isHost,
   rideCode,
+  lanIp,
+  wsPort,
   qrOpen,
   onToggleQr,
   rosterCards,
@@ -51,9 +55,9 @@ export const SquadTab: React.FC<SquadTabProps> = ({
 
   useEffect(() => {
     if (visible && isHost && rideCode && qrOpen && hostQrRef.current) {
-      renderQrInto(hostQrRef.current, buildJoinUrl(rideCode), 144);
+      renderQrInto(hostQrRef.current, buildJoinUrl(rideCode, lanIp, wsPort), 144);
     }
-  }, [visible, isHost, rideCode, qrOpen]);
+  }, [visible, isHost, rideCode, lanIp, wsPort, qrOpen]);
 
   useEffect(() => {
     if (showAnswerQr && hostLocalAnswerToken && hostAnswerQrRef.current) {
@@ -69,16 +73,33 @@ export const SquadTab: React.FC<SquadTabProps> = ({
       {isHost && (
         <div className="card" style={{ padding: "10px 12px" }}>
           <div className="row-between">
-            <span className="mono" style={{ fontSize: "11px", fontWeight: 800, color: "var(--text-muted)" }}>
-              CH <strong style={{ color: "var(--accent-text)" }}>{rideCode || "----"}</strong>
-            </span>
+            <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+              <span className="mono" style={{ fontSize: "11px", fontWeight: 800, color: "var(--text-muted)" }}>
+                CH <strong style={{ color: "var(--accent-text)" }}>{rideCode || "----"}</strong>
+              </span>
+              {lanIp && (
+                <span className="mono" style={{ fontSize: "9px", color: "var(--text-dim)" }}>
+                  LAN {lanIp}:{wsPort}
+                </span>
+              )}
+            </div>
             <div className="row-wrap">
+              <button
+                type="button"
+                className="mini-btn mono"
+                style={{ color: "var(--accent-text)" }}
+                onClick={() => {
+                  if (rideCode) onCopyText(rideCode, "CH CODE");
+                }}
+              >
+                COPY CODE
+              </button>
               <button
                 type="button"
                 className="mini-btn mono"
                 style={{ color: "var(--accent-2-text)" }}
                 onClick={() => {
-                  if (rideCode) onCopyText(buildJoinUrl(rideCode), "JOIN LINK");
+                  if (rideCode) onCopyText(buildJoinUrl(rideCode, lanIp, wsPort), "JOIN LINK");
                 }}
               >
                 COPY LINK

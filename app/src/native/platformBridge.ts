@@ -23,6 +23,7 @@ interface LanRadioPlugin {
     rideCode?: string;
   }): Promise<void>;
   getNetworkInfo(): Promise<{ lanIp: string; isWifiOrHotspot: boolean }>;
+  isPushConfigured(): Promise<{ configured: boolean }>;
   addListener(
     eventName: "lanPacket" | "callAction",
     listenerFunc: (data: { json?: string; action?: string; rideCode?: string }) => void
@@ -102,6 +103,16 @@ export async function enforceWalkieWindowSize(): Promise<void> {
     await win.setSize(new LogicalSize(440, 840));
   } catch {
     // Tauri config also enforces exact 440x840 non-fullscreen window
+  }
+}
+
+export async function isNativePushConfigured(): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return false;
+  try {
+    const res = await LanRadioNative.isPushConfigured();
+    return Boolean(res?.configured);
+  } catch {
+    return false;
   }
 }
 

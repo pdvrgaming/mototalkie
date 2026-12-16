@@ -2528,8 +2528,26 @@
       // =========================================================================
       // 5. QR CODE GENERATOR & CAMERA QR SCANNER
       // =========================================================================
+      let resolvedServerLanIp = "";
+      if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
+        fetch("/api/lan-info")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((info) => {
+            if (info && Array.isArray(info.lanIps) && info.lanIps[0]) {
+              resolvedServerLanIp = info.lanIps[0];
+              if (state.role === "HOST" && state.rideCode) {
+                renderQrInto(el.hostQrBox, buildJoinUrl(state.rideCode), 144);
+              }
+            }
+          })
+          .catch(() => {});
+      }
+
       function buildJoinUrl(code) {
         const joinUrl = new URL(window.location.href);
+        if ((joinUrl.hostname === "localhost" || joinUrl.hostname === "127.0.0.1") && resolvedServerLanIp) {
+          joinUrl.hostname = resolvedServerLanIp;
+        }
         joinUrl.searchParams.set("join", code);
         return joinUrl.toString();
       }

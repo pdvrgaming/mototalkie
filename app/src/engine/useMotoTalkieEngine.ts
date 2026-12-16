@@ -147,16 +147,31 @@ function isPrivateLanHost(hostname: string): boolean {
   return false;
 }
 
-export function buildJoinUrl(code: string): string {
+export function buildJoinUrl(code: string, lanIp = "", wsPort = 8080): string {
   if (typeof window === "undefined") return `?join=${code}`;
   try {
     const u = new URL(window.location.href);
-    if (u.protocol === "http:" || u.protocol === "https:") {
+    const isNativeShellHost =
+      u.hostname === "localhost" ||
+      u.hostname === "127.0.0.1" ||
+      u.hostname === "tauri.localhost" ||
+      u.protocol === "capacitor:" ||
+      u.protocol === "tauri:";
+
+    if (!isNativeShellHost && (u.protocol === "http:" || u.protocol === "https:")) {
+      u.searchParams.set("join", code);
+      return u.toString();
+    }
+    // Webapp hosted locally on PC (node server.js) with resolved LAN IP
+    if (detectPlatform() === "web" && lanIp && (u.protocol === "http:" || u.protocol === "https:")) {
+      u.hostname = lanIp;
       u.searchParams.set("join", code);
       return u.toString();
     }
   } catch {}
-  return `mototalkie://join?code=${code}`;
+  return lanIp
+    ? `mototalkie://join?code=${code}&ip=${encodeURIComponent(lanIp)}&ws=${wsPort}`
+    : `mototalkie://join?code=${code}`;
 }
 
 export function useMotoTalkieEngine() {
@@ -240,6 +255,13 @@ export function useMotoTalkieEngine() {
     active: false,
     lanIp: "",
     wsPort: 8080
+  });
+  const [manualHostIp, setManualHostIp] = useState<string>(() => {
+    try {
+      return localStorage.getItem("mototalkie_manual_host_ip") || "";
+    } catch {
+      return "";
+    }
   });
   const [notifStatus, setNotifStatus] = useState<{ localGranted: boolean; pushReady: boolean }>({
     localGranted: false,
@@ -1478,40 +1500,74 @@ export function useMotoTalkieEngine() {
     ]
   );
 
-  const connectDirectHostWs = useCallback((lanIp: string, wsPort: number) => {
-    if (!lanIp || !wsPort) return;
-    const url = `ws://${lanIp}:${wsPort}`;
-    if (
-      directHostWsRef.current &&
-      (directHostWsRef.current.readyState === WebSocket.OPEN ||
-        directHostWsRef.current.readyState === WebSocket.CONNECTING)
-    ) {
-      return;
-    }
-    try {
-      const ws = new WebSocket(url);
-      directHostWsRef.current = ws;
-      ws.onopen = () => {
-        if (directHostWsRef.current !== ws) return;
-        if (roleRef.current === "CLIENT" && pendingLanJoinRef.current && peersRef.current.size === 0) {
+  const connectDirectHostWs = useCallback(
+    (lanIp: string, wsPort = 8080) => {
+      const cleaned = (lanIp || "").trim().replace(/^https?:\/\//i, "").replace(/^wss?:\/\//i, "").split("/")[0];
+      if (!cleaned) return;
+      const hasPort = /:\d+$/.test(cleaned);
+      const targetHost = hasPort ? cleaned : `${cleaned}:${wsPort || 8080}`;
+      const url = `ws://${targetHost}`;
+      if (
+        directHostWsRef.current &&
+        directHostWsRef.current.url === url &&
+        (directHostWsRef.current.readyState === WebSocket.OPEN ||
+          directHostWsRef.current.readyState === WebSocket.CONNECTING)
+      ) {
+        return;
+      }
+      if (directHostWsRef.current) {
+        try { directHostWsRef.current.close(); } catch {}
+        directHostWsRef.current = null;
+      }
+      try {
+        const ws = new WebSocket(url);
+        directHostWsRef.current = ws;
+        ws.onopen = () => {
+          if (directHostWsRef.current !== ws) return;
+          if (roleRef.current === "HOST" && rideCodeRef.current) {
+            try {
+              ws.send(
+                JSON.stringify({
+                  type: "HOST_BEACON",
+                  from: peerIdRef.current,
+                  callsign: getCleanCallsign(),
+                  rideCode: rideCodeRef.current,
+                  lanIp: lanInfo.lanIp || undefined,
+                  wsPort: lanInfo.wsPort || 8080,
+                  msgId: `${peerIdRef.current}-${++msgSeqRef.current}`,
+                  ts: Date.now()
+                })
+              );
+            } catch {}
+          } else if (roleRef.current === "CLIENT" && pendingLanJoinRef.current && peersRef.current.size === 0) {
+            try {
+              ws.send(
+                JSON.stringify({
+                  ...pendingLanJoinRef.current,
+                  from: peerIdRef.current,
+                  callsign: getCleanCallsign(),
+                  msgId: `${peerIdRef.current}-${++msgSeqRef.current}`,
+                  ts: Date.now()
+                })
+              );
+            } catch {}
+          }
+        };
+        ws.onmessage = (ev) => {
           try {
-            ws.send(JSON.stringify({ ...pendingLanJoinRef.current, from: peerIdRef.current, callsign: getCleanCallsign() }));
+            handleIncomingSignalRef.current(JSON.parse(String(ev.data)) as SignalEnvelope);
           } catch {}
-        }
-      };
-      ws.onmessage = (ev) => {
-        try {
-          handleIncomingSignalRef.current(JSON.parse(String(ev.data)) as SignalEnvelope);
-        } catch {}
-      };
-      ws.onclose = () => {
-        if (directHostWsRef.current === ws) directHostWsRef.current = null;
-      };
-      ws.onerror = () => {
-        try { ws.close(); } catch {}
-      };
-    } catch {}
-  }, [getCleanCallsign]);
+        };
+        ws.onclose = () => {
+          if (directHostWsRef.current === ws) directHostWsRef.current = null;
+        };
+        ws.onerror = () => {
+          try { ws.close(); } catch {}
+        };
+      } catch {}
+    },
+    [getCleanCallsign, lanInfo.lanIp, lanInfo.wsPort]
+  );
 
   const connectLocalLanWebSocket = useCallback(() => {
     if (typeof window === "undefined") return;
@@ -2034,6 +2090,9 @@ export function useMotoTalkieEngine() {
       if (lanRes) {
         setLanInfo({ active: true, lanIp: lanRes.lanIp, wsPort: lanRes.wsPort });
       }
+      if (manualHostIp.trim()) {
+        connectDirectHostWs(manualHostIp.trim(), 8080);
+      }
 
       initHostPeerBroker(newCode);
 
@@ -2087,13 +2146,32 @@ export function useMotoTalkieEngine() {
       })
       .then((res) => setLanInfo({ active: true, lanIp: res.lanIp, wsPort: res.wsPort }))
       .catch(() => {});
-  }, [connectLocalLanWebSocket, ensureAudioContextUnlocked, getCleanCallsign, setAppTab]);
+
+    if (manualHostIp.trim()) {
+      connectDirectHostWs(manualHostIp.trim(), 8080);
+    }
+  }, [connectDirectHostWs, connectLocalLanWebSocket, ensureAudioContextUnlocked, getCleanCallsign, manualHostIp, setAppTab]);
 
   const sweepNearbyHosts = useCallback(() => {
     connectLocalLanWebSocket();
+    if (manualHostIp.trim()) connectDirectHostWs(manualHostIp.trim(), 8080);
     playRadioBeep(audioCtxRef.current, 1050, 0.04);
     pruneAndUpdateDiscoveredRides();
-  }, [connectLocalLanWebSocket, pruneAndUpdateDiscoveredRides]);
+  }, [connectDirectHostWs, connectLocalLanWebSocket, manualHostIp, pruneAndUpdateDiscoveredRides]);
+
+  const connectToHostIp = useCallback(
+    (rawIp: string) => {
+      const clean = (rawIp || "").trim();
+      setManualHostIp(clean);
+      try {
+        localStorage.setItem("mototalkie_manual_host_ip", clean);
+      } catch {}
+      if (!clean) return;
+      connectDirectHostWs(clean, 8080);
+      showBanner(`LINKING RELAY ${clean}`, false, false);
+    },
+    [connectDirectHostWs, showBanner]
+  );
 
   const joinDiscoveredRide = useCallback(
     async (code: string, explicitHostId: string | null = null) => {
@@ -2635,6 +2713,17 @@ export function useMotoTalkieEngine() {
     connectLocalLanWebSocket();
     refreshAudioDevices(false);
 
+    if (detectPlatform() === "web" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")) {
+      fetch("/api/lan-info")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((info: { lanIps?: string[]; port?: number } | null) => {
+          if (info?.lanIps?.[0]) {
+            setLanInfo({ active: true, lanIp: info.lanIps[0], wsPort: info.port || 8080 });
+          }
+        })
+        .catch(() => {});
+    }
+
     const params = new URLSearchParams(window.location.search);
     const qrJoinCode = params.get("join");
     if (qrJoinCode && /^\d{4}$/.test(qrJoinCode)) {
@@ -2790,6 +2879,10 @@ export function useMotoTalkieEngine() {
       });
     },
     lanInfo,
+    manualHostIp,
+    setManualHostIp,
+    connectToHostIp,
+    connectDirectHostWs,
     notifStatus,
     backgroundLanGuard,
     setBackgroundLanGuard: async (next: boolean) => {

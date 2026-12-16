@@ -135,6 +135,10 @@ export const App: React.FC = () => {
           joinCodeInput={eng.joinCodeInput}
           onChangeJoinCode={eng.setJoinCodeInput}
           onJoinByCode={eng.joinDiscoveredRide}
+          manualHostIp={eng.manualHostIp}
+          onChangeManualHostIp={eng.setManualHostIp}
+          onConnectHostIp={eng.connectToHostIp}
+          onConnectDirectWs={eng.connectDirectHostWs}
           onCancelJoin={() => eng.disconnectRide(false)}
           clientLocalOfferToken={eng.clientLocalOfferToken}
           onPrepareClientOffer={eng.prepareClientOfflineOffer}
@@ -160,6 +164,8 @@ export const App: React.FC = () => {
           visible={eng.activeTab === "SQUAD"}
           isHost={eng.isHost}
           rideCode={eng.rideCode}
+          lanIp={eng.lanInfo.lanIp}
+          wsPort={eng.lanInfo.wsPort}
           qrOpen={eng.qrOpen}
           onToggleQr={eng.setQrOpen}
           rosterCards={eng.rosterCards}

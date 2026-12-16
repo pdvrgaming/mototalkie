@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { PushNotifications } from "@capacitor/push-notifications";
-import { detectPlatform, type LanBridgeHandle } from "./platformBridge";
+import { detectPlatform, isNativePushConfigured, type LanBridgeHandle } from "./platformBridge";
 
 let channelsReady = false;
 let notifIdSeq = 100;
@@ -60,13 +60,17 @@ export async function initNotificationSubsystem(): Promise<{
       }
     }
 
-    // Online push registration hook (graceful no-op when offline or unconfigured)
+    // Online FCM/APNs push registration ONLY when Firebase/APNs is actually configured
+    // (Calling PushNotifications.register() on Android without google-services.json crashes FirebaseApp!)
     if (typeof navigator !== "undefined" && navigator.onLine) {
       try {
-        const pushPerm = await PushNotifications.checkPermissions();
-        if (pushPerm.receive === "granted") {
-          await PushNotifications.register();
-          pushReady = true;
+        const configured = platform === "ios" ? true : await isNativePushConfigured();
+        if (configured) {
+          const pushPerm = await PushNotifications.checkPermissions();
+          if (pushPerm.receive === "granted") {
+            await PushNotifications.register();
+            pushReady = true;
+          }
         }
       } catch {
         pushReady = false;
@@ -99,6 +103,10 @@ export async function requestOnlinePushOptIn(): Promise<boolean> {
     return false;
   }
   try {
+    if (detectPlatform() === "android") {
+      const configured = await isNativePushConfigured();
+      if (!configured) return false;
+    }
     const perm = await PushNotifications.requestPermissions();
     if (perm.receive === "granted") {
       await PushNotifications.register();

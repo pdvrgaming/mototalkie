@@ -16,32 +16,49 @@ public class LanRadioPlugin extends Plugin {
     @Override
     public void load() {
         LanRadioService.setPacketListener(json -> {
-            JSObject ret = new JSObject();
-            ret.put("json", json);
-            notifyListeners("lanPacket", ret);
+            if (getActivity() == null) return;
+            getActivity().runOnUiThread(() -> {
+                try {
+                    JSObject ret = new JSObject();
+                    ret.put("json", json);
+                    notifyListeners("lanPacket", ret);
+                } catch (Exception ignored) {}
+            });
         });
     }
 
     @PluginMethod
-    public void startService(PluginCall call) {
-        Context ctx = getContext();
-        Intent intent = new Intent(ctx, LanRadioService.class);
-        intent.setAction(LanRadioService.ACTION_START);
-        intent.putExtra("mode", call.getString("mode", "STANDBY"));
-        intent.putExtra("callsign", call.getString("callsign", "UNIT"));
-        intent.putExtra("peerId", call.getString("peerId", ""));
-        intent.putExtra("rideCode", call.getString("rideCode", ""));
-        intent.putExtra("udpPort", call.getInt("udpPort", 45821));
-        intent.putExtra("wsPort", call.getInt("wsPort", 8080));
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            ctx.startForegroundService(intent);
-        } else {
-            ctx.startService(intent);
-        }
-
+    public void isPushConfigured(PluginCall call) {
+        int resId = getContext().getResources().getIdentifier(
+                "google_app_id", "string", getContext().getPackageName());
         JSObject ret = new JSObject();
-        ret.put("started", true);
+        ret.put("configured", resId != 0);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void startService(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            Context ctx = getContext();
+            Intent intent = new Intent(ctx, LanRadioService.class);
+            intent.setAction(LanRadioService.ACTION_START);
+            intent.putExtra("mode", call.getString("mode", "STANDBY"));
+            intent.putExtra("callsign", call.getString("callsign", "UNIT"));
+            intent.putExtra("peerId", call.getString("peerId", ""));
+            intent.putExtra("rideCode", call.getString("rideCode", ""));
+            intent.putExtra("udpPort", call.getInt("udpPort", 45821));
+            intent.putExtra("wsPort", call.getInt("wsPort", 8080));
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ctx.startForegroundService(intent);
+            } else {
+                ctx.startService(intent);
+            }
+            ret.put("started", true);
+        } catch (Throwable t) {
+            ret.put("started", false);
+        }
         ret.put("lanIp", LanRadioService.getLocalIpv4Address());
         ret.put("wsPort", call.getInt("wsPort", 8080));
         call.resolve(ret);

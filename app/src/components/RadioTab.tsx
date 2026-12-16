@@ -18,6 +18,10 @@ interface RadioTabProps {
   joinCodeInput: string;
   onChangeJoinCode: (val: string) => void;
   onJoinByCode: (code: string, hostId?: string | null) => void;
+  manualHostIp: string;
+  onChangeManualHostIp: (val: string) => void;
+  onConnectHostIp: (ip: string) => void;
+  onConnectDirectWs: (ip: string, port?: number) => void;
   onCancelJoin: () => void;
   clientLocalOfferToken: string;
   onPrepareClientOffer: () => Promise<string>;
@@ -50,6 +54,10 @@ export const RadioTab: React.FC<RadioTabProps> = ({
   joinCodeInput,
   onChangeJoinCode,
   onJoinByCode,
+  manualHostIp,
+  onChangeManualHostIp,
+  onConnectHostIp,
+  onConnectDirectWs,
   onCancelJoin,
   clientLocalOfferToken,
   onPrepareClientOffer,
@@ -255,6 +263,32 @@ export const RadioTab: React.FC<RadioTabProps> = ({
             </button>
           </div>
 
+          <div className="card" style={{ flexDirection: "row", alignItems: "center", gap: "6px" }}>
+            <label htmlFor="manualHostIpInput" className="visually-hidden">
+              Host LAN IP
+            </label>
+            <input
+              id="manualHostIpInput"
+              type="text"
+              value={manualHostIp}
+              onChange={(e) => onChangeManualHostIp(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") onConnectHostIp(manualHostIp);
+              }}
+              placeholder="HOST IP (E.G. 192.168.1.10:8080)"
+              className="mono field-input"
+              style={{ flex: 1, minWidth: 0, fontSize: "11px", padding: "9px 10px" }}
+            />
+            <button
+              type="button"
+              className="mini-btn mono"
+              style={{ minHeight: "38px", padding: "0 12px", color: "var(--accent-2-text)" }}
+              onClick={() => onConnectHostIp(manualHostIp)}
+            >
+              LINK IP
+            </button>
+          </div>
+
           <details
             className="card"
             open={offlineDetailsOpen}
@@ -309,6 +343,23 @@ export const RadioTab: React.FC<RadioTabProps> = ({
                   const raw = (decoded || "").trim();
                   const urlMatch = raw.match(/[?&](?:join|code)=(\d{4})/);
                   if (urlMatch) {
+                    try {
+                      const parsed = new URL(raw);
+                      const ipParam = parsed.searchParams.get("ip");
+                      const wsParam = Number(parsed.searchParams.get("ws") || 8080);
+                      if (ipParam) {
+                        onChangeManualHostIp(`${ipParam}:${wsParam}`);
+                        onConnectDirectWs(ipParam, wsParam);
+                      } else if (
+                        (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+                        parsed.hostname !== "localhost" &&
+                        parsed.hostname !== "127.0.0.1"
+                      ) {
+                        const hp = parsed.port ? `${parsed.hostname}:${parsed.port}` : `${parsed.hostname}:8080`;
+                        onChangeManualHostIp(hp);
+                        onConnectDirectWs(parsed.hostname, Number(parsed.port || 8080));
+                      }
+                    } catch {}
                     onChangeJoinCode(urlMatch[1]);
                     onJoinByCode(urlMatch[1]);
                   } else if (/^\d{4}$/.test(raw)) {

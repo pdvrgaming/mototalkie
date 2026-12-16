@@ -23,6 +23,19 @@ const MIME = {
   ".png": "image/png"
 };
 
+function getPrimaryLanIps() {
+  const ips = [];
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const iface of nets[name] || []) {
+      if (iface.family === "IPv4" && !iface.internal) {
+        ips.push(iface.address);
+      }
+    }
+  }
+  return ips;
+}
+
 function requestHandler(req, res) {
   let cleanUrl;
   try {
@@ -30,6 +43,15 @@ function requestHandler(req, res) {
   } catch (_) {
     res.writeHead(400);
     res.end("Bad Request");
+    return;
+  }
+  if (cleanUrl === "/api/lan-info") {
+    res.writeHead(200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "*"
+    });
+    res.end(JSON.stringify({ lanIps: getPrimaryLanIps(), port: PORT, udpPort: UDP_PORT }));
     return;
   }
   const relPath = cleanUrl === "/" ? "index.html" : cleanUrl.replace(/^\/+/, "");
@@ -253,6 +275,13 @@ function attachWebSocketServer(server) {
           }
         }
         if (!alreadySeen) {
+          if (msg.type === "HOST_BEACON" && !msg.lanIp) {
+            const ips = getPrimaryLanIps();
+            if (ips.length > 0) {
+              msg.lanIp = ips[0];
+              msg.wsPort = PORT;
+            }
+          }
           broadcastUdpSignal(JSON.stringify(msg));
         }
       }
