@@ -1,4 +1,4 @@
-const CACHE_NAME = "biketalk-pwa-v4";
+const CACHE_NAME = "biketalk-pwa-v5";
 const APP_ASSETS = [
   "./",
   "./index.html",

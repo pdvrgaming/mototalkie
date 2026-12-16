@@ -252,65 +252,126 @@
       cursor: pointer;
     }
 
-    /* COMPACT TELEMETRY STRIP */
+    /* PROPER RADIO LCD DISPLAY */
     .telemetry-strip {
       flex-shrink: 0;
-      margin: 8px 10px 0;
-      padding: 8px 12px;
-      border-radius: 14px;
+      margin: 8px 12px 0;
+      padding: 12px 14px;
+      border-radius: 18px;
       background: var(--lcd-bg);
-      border: 1.5px solid var(--lcd-border);
-      display: grid;
-      grid-template-columns: auto 1fr auto;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .tel-left {
+      border: 2px solid var(--lcd-border);
+      box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.38);
       display: flex;
       flex-direction: column;
-      line-height: 1.1;
+      gap: 10px;
+    }
+
+    .lcd-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 7px;
+      border-bottom: 1px solid rgba(128, 128, 128, 0.22);
     }
 
     .tel-role {
-      font-size: 9px;
+      font-size: 11px;
       font-weight: 800;
       letter-spacing: 0.14em;
       color: var(--accent-text);
     }
 
-    .tel-code {
-      font-size: 24px;
+    .tel-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
       font-weight: 800;
-      letter-spacing: 0.14em;
       color: var(--lcd-value);
     }
 
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #52525b;
+    }
+
+    .lcd-mid-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .lcd-mini-label {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--lcd-label);
+      text-transform: uppercase;
+    }
+
+    .tel-code {
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      line-height: 1.05;
+      color: var(--lcd-value);
+      margin-top: 2px;
+      display: block;
+    }
+
+    .tel-sub {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--lcd-value);
+      margin-top: 3px;
+      display: block;
+    }
+
     .tel-meters {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(128, 128, 128, 0.22);
+    }
+
+    .meter-col {
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 4px;
       min-width: 0;
     }
 
-    .meter-row {
+    .meter-head {
       display: flex;
+      justify-content: space-between;
       align-items: center;
-      gap: 6px;
+      font-size: 9px;
+      font-weight: 800;
+      color: var(--lcd-label);
     }
 
     .meter-tag {
       font-size: 9px;
       font-weight: 800;
       color: var(--lcd-label);
-      width: 16px;
-      flex-shrink: 0;
+    }
+
+    .meter-dev {
+      color: var(--lcd-value);
+      max-width: 82px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .meter-track {
-      flex: 1;
-      height: 7px;
-      background: rgba(0, 0, 0, 0.3);
+      width: 100%;
+      height: 8px;
+      background: rgba(0, 0, 0, 0.35);
       border-radius: 4px;
       overflow: hidden;
     }
@@ -327,36 +388,6 @@
       width: 0%;
       background: var(--accent-2);
       transition: width 60ms linear;
-    }
-
-    .tel-right {
-      text-align: right;
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 2px;
-    }
-
-    .tel-status {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 10px;
-      font-weight: 800;
-      color: var(--lcd-value);
-    }
-
-    .status-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 999px;
-      background: #52525b;
-    }
-
-    .tel-sub {
-      font-size: 10px;
-      font-weight: 700;
-      color: var(--lcd-label);
     }
 
     /* COMPACT BANNERS */
@@ -394,24 +425,23 @@
       flex-shrink: 0;
     }
 
-    /* MAIN SCROLL-SAFE VIEWPORT */
     .app-viewport {
       flex: 1;
       min-height: 0;
       overflow-y: auto;
-      padding: 10px;
+      padding: 12px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
     }
 
     .tab-pane {
-      flex: 1;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
       min-height: 0;
     }
+    #tabSquad.tab-pane, #tabChat.tab-pane { flex: 1; }
 
     .card {
       background: var(--bg-card);
@@ -497,13 +527,11 @@
     .mini-btn-active { background: var(--accent-2); color: var(--accent-2-ink); border-color: transparent; }
     .mini-btn-amber { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 
-    /* STANDBY ACTION CARDS */
+    /* STANDBY ACTION CARDS (Balanced hardware proportion) */
     .role-grid {
-      flex: 1;
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      min-height: 150px;
+      gap: 12px;
     }
 
     .role-key {
@@ -511,10 +539,11 @@
       border-radius: 18px;
       font-size: 13px;
       letter-spacing: 0.1em;
-      padding: 18px 10px;
+      height: 112px;
+      padding: 14px 10px;
     }
 
-    /* ACTIVE RADIO SPEAK PAD (Maximized screen space!) */
+    /* ACTIVE RADIO SPEAK PAD + CHUNKY RED 3D PTT / TX BUTTON */
     .mode-switch {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -542,14 +571,67 @@
 
     .tx-primary {
       width: 100%;
-      flex: 1;
-      min-height: 165px;
+      height: 138px;
       flex-direction: column;
-      border-radius: 20px;
-      padding: 16px;
+      border-radius: 22px;
+      padding: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+      position: relative;
+      transition: transform 0.07s ease, box-shadow 0.07s ease, filter 0.12s ease;
     }
-    .tx-muted-host { background: #450a0a; border: 2px solid #dc2626; color: #fecaca; }
-    .tx-ptt-idle { background: var(--bg-btn-sec); border: 2px solid var(--accent); color: var(--accent-text); }
+    .tx-red-live {
+      background: linear-gradient(180deg, #ff4b4b 0%, #dc2626 55%, #b91c1c 100%);
+      box-shadow:
+        0 8px 0 #7f1d1d,
+        0 14px 26px rgba(220, 38, 38, 0.42),
+        inset 0 2px 0 rgba(255, 255, 255, 0.38),
+        inset 0 -3px 6px rgba(0, 0, 0, 0.25);
+    }
+    .tx-red-live.pressed, .tx-red-live:active {
+      transform: translateY(5px);
+      box-shadow:
+        0 3px 0 #7f1d1d,
+        0 6px 14px rgba(220, 38, 38, 0.35),
+        inset 0 2px 4px rgba(0, 0, 0, 0.3);
+    }
+    .tx-red-standby {
+      background: linear-gradient(180deg, #c82323 0%, #991b1b 58%, #7f1d1d 100%);
+      box-shadow:
+        0 8px 0 #450a0a,
+        0 12px 22px rgba(0, 0, 0, 0.45),
+        inset 0 2px 0 rgba(255, 255, 255, 0.24),
+        inset 0 -3px 6px rgba(0, 0, 0, 0.3);
+    }
+    .tx-red-standby:active {
+      transform: translateY(5px);
+      box-shadow:
+        0 3px 0 #450a0a,
+        0 6px 12px rgba(0, 0, 0, 0.4);
+    }
+    .tx-muted-host {
+      background: linear-gradient(180deg, #3b1215 0%, #240a0c 100%);
+      border: 2px solid #dc2626;
+      color: #fecaca;
+      box-shadow: 0 5px 0 #160405;
+    }
+
+    .btn-hangup {
+      width: 100%;
+      height: 46px;
+      border-radius: 14px;
+      background: var(--bg-btn-sec);
+      border: 1.5px solid #991b1b;
+      color: #f87171;
+      font-size: 12px;
+      letter-spacing: 0.16em;
+      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+    }
+    html[data-skin="daylight"] .btn-hangup {
+      background: #fee2e2;
+      border-color: #ef4444;
+      color: #b91c1c;
+    }
 
     /* ROSTER, QR, CHAT, SKINS */
     .roster-list {
@@ -803,30 +885,42 @@
       <button type="button" id="btnCloseBanner" class="mini-btn" aria-label="Dismiss alert">X</button>
     </div>
 
-    <!-- SLIM TELEMETRY STRIP -->
+    <!-- PROPER BACKLIT RADIO LCD -->
     <section aria-label="Radio Telemetry" class="telemetry-strip">
-      <div class="tel-left">
+      <div class="lcd-top-row">
         <span id="roleBadge" class="mono tel-role">STANDBY</span>
-        <span id="lcdMainCode" class="mono tel-code">----</span>
-      </div>
-
-      <div class="tel-meters">
-        <div class="meter-row">
-          <span class="mono meter-tag">TX</span>
-          <div class="meter-track"><div id="localMeter" class="meter-fill-tx"></div></div>
-        </div>
-        <div class="meter-row">
-          <span class="mono meter-tag">RX</span>
-          <div class="meter-track"><div id="remoteMeter" class="meter-fill-rx"></div></div>
-        </div>
-      </div>
-
-      <div class="tel-right">
         <span class="tel-status">
           <span id="statusDot" class="status-dot" aria-hidden="true"></span>
           <span id="statusText" class="mono">READY</span>
         </span>
-        <span class="mono tel-sub"><span id="statNodes">0</span> NODES • <span id="statRtt">--ms</span></span>
+      </div>
+
+      <div class="lcd-mid-row">
+        <div>
+          <span class="mono lcd-mini-label">CH CODE</span>
+          <span id="lcdMainCode" class="mono tel-code">----</span>
+        </div>
+        <div style="text-align:right;">
+          <span class="mono lcd-mini-label">NODES / RTT</span>
+          <span class="mono tel-sub"><span id="statNodes">0</span> | <span id="statRtt">--ms</span></span>
+        </div>
+      </div>
+
+      <div class="tel-meters">
+        <div class="meter-col">
+          <div class="mono meter-head">
+            <span class="meter-tag">TX MIC</span>
+            <span id="activeMicLabel" class="meter-dev">INT</span>
+          </div>
+          <div class="meter-track"><div id="localMeter" class="meter-fill-tx"></div></div>
+        </div>
+        <div class="meter-col">
+          <div class="mono meter-head">
+            <span class="meter-tag">RX EAR</span>
+            <span id="activeSpeakerLabel" class="meter-dev">BT</span>
+          </div>
+          <div class="meter-track"><div id="remoteMeter" class="meter-fill-rx"></div></div>
+        </div>
       </div>
     </section>
 
@@ -840,10 +934,8 @@
         <div id="screenHome" class="tab-pane">
           <div class="card">
             <div class="row-between">
-              <span class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);letter-spacing:0.1em;">CALLSIGN &amp; GEAR</span>
-              <span class="mono" style="font-size:10px;color:var(--text-dim);">
-                <span id="activeMicLabel">INT</span> / <span id="activeSpeakerLabel">BT</span>
-              </span>
+              <span class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);letter-spacing:0.1em;">CALLSIGN &amp; UNIT</span>
+              <button type="button" id="btnQuickAudioTab" class="mini-btn mono" style="color:var(--accent-text);">AUDIO / SKINS</button>
             </div>
             <label for="callsignInput" class="visually-hidden">Unit Callsign</label>
             <input id="callsignInput" type="text" maxlength="12" placeholder="CALLSIGN (E.G. RIDER-1)" class="mono field-input" style="color:var(--accent-text);text-transform:uppercase;" />
@@ -851,11 +943,11 @@
 
           <div class="role-grid">
             <button type="button" id="btnGoCreate" class="tactile-btn btn-amber role-key">
-              <svg width="32" height="32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z"/></svg>
+              <svg width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z"/></svg>
               <span class="mono">HOST TX</span>
             </button>
             <button type="button" id="btnGoJoin" class="tactile-btn btn-sec role-key">
-              <svg width="32" height="32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" style="color:var(--accent-2-text);" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
+              <svg width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" style="color:var(--accent-2-text);" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
               <span class="mono">SCAN RX</span>
             </button>
           </div>
@@ -934,14 +1026,14 @@
             <button type="button" id="btnModePtt" aria-pressed="false" class="mono mode-tab">PTT HOLD</button>
           </div>
 
-          <button type="button" id="btnPrimaryTx" class="tactile-btn btn-emerald tx-primary">
-            <svg id="micIconLive" aria-hidden="true" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>
-            <svg id="micIconMuted" aria-hidden="true" class="hidden" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.25 9.75L19.5 12m0 0l2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6l4.72-4.72a.75.75 0 011.28.531V19.94a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.506-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.395C2.806 8.757 3.63 8.25 4.51 8.25H6.75z"/></svg>
-            <span id="txMainLabel" class="mono" style="font-size:18px;letter-spacing:0.14em;">TX OPEN</span>
-            <span id="txSubLabel" class="mono" style="font-size:10px;opacity:0.8;letter-spacing:0.12em;">TAP TO MUTE</span>
+          <button type="button" id="btnPrimaryTx" class="tactile-btn tx-primary tx-red-live">
+            <svg id="micIconLive" aria-hidden="true" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>
+            <svg id="micIconMuted" aria-hidden="true" class="hidden" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.25 9.75L19.5 12m0 0l2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6l4.72-4.72a.75.75 0 011.28.531V19.94a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.506-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.395C2.806 8.757 3.63 8.25 4.51 8.25H6.75z"/></svg>
+            <span id="txMainLabel" class="mono" style="font-size:17px;letter-spacing:0.14em;">TX OPEN</span>
+            <span id="txSubLabel" class="mono" style="font-size:10px;opacity:0.9;letter-spacing:0.12em;">TAP TO MUTE</span>
           </button>
 
-          <button type="button" id="btnDisconnect" class="tactile-btn btn-red mono" style="width:100%;font-size:12px;letter-spacing:0.18em;flex-shrink:0;">DROP LINK</button>
+          <button type="button" id="btnDisconnect" class="tactile-btn btn-hangup mono">DROP LINK</button>
         </div>
       </section>
 
@@ -1356,6 +1448,10 @@
       document.getElementById("btnJumpToQr").addEventListener("click", () => {
         setAppTab("SQUAD");
         setQrDrawerOpen(true);
+      });
+
+      document.getElementById("btnQuickAudioTab").addEventListener("click", () => {
+        setAppTab("SETUP");
       });
 
       // PWA Install Prompt Banner
@@ -2840,27 +2936,27 @@
         }
         if (state.txMode === "CONTINUOUS") {
           if (isTransmitting) {
-            el.btnPrimaryTx.className = "tactile-btn btn-emerald tx-primary";
-            el.txMainLabel.textContent = "TX OPEN";
+            el.btnPrimaryTx.className = "tactile-btn tx-primary tx-red-live";
+            el.txMainLabel.textContent = "TX OPEN • ON AIR";
             el.txSubLabel.textContent = "TAP TO MUTE";
             el.micIconLive.classList.remove("hidden");
             el.micIconMuted.classList.add("hidden");
           } else {
-            el.btnPrimaryTx.className = "tactile-btn btn-amber tx-primary";
+            el.btnPrimaryTx.className = "tactile-btn tx-primary tx-red-standby";
             el.txMainLabel.textContent = "TX MUTED";
-            el.txSubLabel.textContent = "TAP TO UNMUTE";
+            el.txSubLabel.textContent = "TAP TO OPEN MIC";
             el.micIconLive.classList.add("hidden");
             el.micIconMuted.classList.remove("hidden");
           }
         } else {
           if (isTransmitting) {
-            el.btnPrimaryTx.className = "tactile-btn btn-emerald pressed tx-primary";
-            el.txMainLabel.textContent = "TRANSMITTING";
+            el.btnPrimaryTx.className = "tactile-btn pressed tx-primary tx-red-live";
+            el.txMainLabel.textContent = "TRANSMITTING • LIVE";
             el.txSubLabel.textContent = "RELEASE TO MUTE";
             el.micIconLive.classList.remove("hidden");
             el.micIconMuted.classList.add("hidden");
           } else {
-            el.btnPrimaryTx.className = "tactile-btn tx-primary tx-ptt-idle";
+            el.btnPrimaryTx.className = "tactile-btn tx-primary tx-red-standby";
             el.txMainLabel.textContent = "HOLD TO TALK";
             el.txSubLabel.textContent = "PTT STANDBY";
             el.micIconLive.classList.add("hidden");
