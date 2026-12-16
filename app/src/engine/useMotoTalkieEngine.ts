@@ -1611,7 +1611,9 @@ export function useMotoTalkieEngine() {
           callsign: msg.callsign || "HOST",
           rideCode: msg.rideCode,
           lastSeen: Date.now(),
-          source: msg.lanIp ? "LAN_UDP" : "LAN_WS"
+          source: msg.lanIp ? "LAN_UDP" : "LAN_WS",
+          lanIp: msg.lanIp ? String(msg.lanIp) : undefined,
+          wsPort: msg.wsPort ? Number(msg.wsPort) : undefined
         });
         if (msg.lanIp && msg.wsPort && roleRef.current === "CLIENT" && rideCodeRef.current === msg.rideCode) {
           connectDirectHostWs(String(msg.lanIp), Number(msg.wsPort));
@@ -2142,6 +2144,13 @@ export function useMotoTalkieEngine() {
           rideCode: cleanCode
         });
         if (lanRes) setLanInfo({ active: true, lanIp: lanRes.lanIp, wsPort: lanRes.wsPort });
+
+        const matchedRide = targetHostId
+          ? discoveredRidesRef.current.get(targetHostId)
+          : Array.from(discoveredRidesRef.current.values()).find((r) => r.rideCode === cleanCode);
+        if (matchedRide?.lanIp) {
+          connectDirectHostWs(matchedRide.lanIp, matchedRide.wsPort || 8080);
+        }
 
         const brokerOk = await connectClientToHostBroker(cleanCode);
         if (brokerOk && !targetHostId) targetHostId = hostBrokerIdForCode(cleanCode);

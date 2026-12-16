@@ -4,18 +4,13 @@ import android.Manifest;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.webkit.PermissionRequest;
-import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
 
 import androidx.activity.EdgeToEdge;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.BridgeActivity;
-import com.getcapacitor.BridgeWebChromeClient;
-
-import java.util.ArrayList;
-import java.util.List;
 
 public class MainActivity extends BridgeActivity {
 
@@ -24,42 +19,23 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LanRadioPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
-        requestRuntimePermissions();
 
+        // Allow local Wi-Fi/Hotspot ws:// LAN signaling fallback alongside Capacitor's built-in BridgeWebChromeClient
         if (getBridge() != null && getBridge().getWebView() != null) {
-            final WebChromeClient baseClient = new BridgeWebChromeClient(getBridge());
-            getBridge().getWebView().setWebChromeClient(new WebChromeClient() {
-                @Override
-                public void onPermissionRequest(final PermissionRequest request) {
-                    runOnUiThread(() -> request.grant(request.getResources()));
-                }
+            WebSettings settings = getBridge().getWebView().getSettings();
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+            settings.setMediaPlaybackRequiresUserGesture(false);
+        }
 
-                @Override
-                public void onPermissionRequestCanceled(PermissionRequest request) {
-                    baseClient.onPermissionRequestCanceled(request);
-                }
-            });
-        }
-    }
-
-    private void requestRuntimePermissions() {
-        List<String> needed = new ArrayList<>();
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            needed.add(Manifest.permission.RECORD_AUDIO);
-        }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            needed.add(Manifest.permission.CAMERA);
-        }
+        // Only ask notification permission at startup; Mic & Camera are requested on-demand when used
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            needed.add(Manifest.permission.POST_NOTIFICATIONS);
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-            needed.add(Manifest.permission.BLUETOOTH_CONNECT);
-        }
-        if (!needed.isEmpty()) {
-            ActivityCompat.requestPermissions(this, needed.toArray(new String[0]), 1001);
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(
+                    this,
+                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    1001
+            );
         }
     }
 }

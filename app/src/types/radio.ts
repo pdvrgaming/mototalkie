@@ -37,6 +37,8 @@ export interface DiscoveredRide {
   rideCode: string;
   lastSeen: number;
   source?: "LAN_UDP" | "LAN_WS" | "PEERJS" | "LOCAL";
+  lanIp?: string;
+  wsPort?: number;
 }
 
 export interface ChatMessage {

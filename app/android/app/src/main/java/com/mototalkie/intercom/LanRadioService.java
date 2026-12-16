@@ -1,5 +1,6 @@
 package com.mototalkie.intercom;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -7,6 +8,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
@@ -17,6 +19,7 @@ import android.os.PowerManager;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 
 import org.json.JSONObject;
 
@@ -109,13 +112,27 @@ public class LanRadioService extends Service {
                 : ("Standby on Wi-Fi / Hotspot • " + callsign);
 
         Notification fg = buildForegroundNotification("Moto Talkie Active", statusDesc);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(101, fg,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-                            | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                            | ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
-        } else {
-            startForeground(101, fg);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                int fgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
+                boolean hasMicPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED;
+                if (hasMicPerm && ("HOST".equals(mode) || "CLIENT".equals(mode))) {
+                    fgsType |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                            | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+                }
+                startForeground(101, fg, fgsType);
+            } else {
+                startForeground(101, fg);
+            }
+        } catch (Throwable t) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(101, fg, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+                } else {
+                    startForeground(101, fg);
+                }
+            } catch (Throwable ignored) {}
         }
 
         if (!running) {

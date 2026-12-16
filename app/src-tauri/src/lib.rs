@@ -238,6 +238,12 @@ fn send_lan_packet(state: State<'_, LanRadioState>, json: String) {
         let bytes = json.as_bytes();
         let _ = sock.send_to(bytes, SocketAddr::from(([255, 255, 255, 255], UDP_PORT)));
         let _ = sock.send_to(bytes, SocketAddr::new(MULTICAST_ADDR.into(), UDP_PORT));
+        let ip_str = detect_lan_ipv4();
+        if let Ok(ip) = ip_str.parse::<Ipv4Addr>() {
+            let octets = ip.octets();
+            let subnet_bcast = Ipv4Addr::new(octets[0], octets[1], octets[2], 255);
+            let _ = sock.send_to(bytes, SocketAddr::new(subnet_bcast.into(), UDP_PORT));
+        }
     }
 }
 

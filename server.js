@@ -6,8 +6,11 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
+const dgram = require("dgram");
 
 const PORT = Number(process.env.PORT || 8080);
+const UDP_PORT = 45821;
+const UDP_MULTICAST = "239.255.42.99";
 const ROOT = __dirname;
 
 const MIME = {
@@ -54,8 +57,73 @@ function requestHandler(req, res) {
   });
 }
 
-// Minimal RFC 6455 WebSocket Frame Parser / Encoder
+// Minimal RFC 6455 WebSocket Frame Parser / Encoder + UDP 45821 Cross-Platform Bridge
 const clients = new Map(); // socket -> { peerId, rideCode, role }
+const seenUdpMsgIds = new Set();
+let udpBridgeSock = null;
+
+function rememberMsgId(msg) {
+  if (!msg || !msg.msgId) return false;
+  if (seenUdpMsgIds.has(msg.msgId)) return true;
+  seenUdpMsgIds.add(msg.msgId);
+  if (seenUdpMsgIds.size > 600) {
+    const first = seenUdpMsgIds.values().next().value;
+    if (first) seenUdpMsgIds.delete(first);
+  }
+  return false;
+}
+
+function getLocalBroadcastTargets() {
+  const targets = new Set(["255.255.255.255", UDP_MULTICAST]);
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const iface of nets[name] || []) {
+      if (iface.family === "IPv4" && !iface.internal && iface.netmask) {
+        const ipParts = iface.address.split(".").map(Number);
+        const maskParts = iface.netmask.split(".").map(Number);
+        if (ipParts.length === 4 && maskParts.length === 4) {
+          const bcast = ipParts.map((p, i) => (p | (~maskParts[i] & 255))).join(".");
+          targets.add(bcast);
+        }
+      }
+    }
+  }
+  return Array.from(targets);
+}
+
+function broadcastUdpSignal(rawStr) {
+  if (!udpBridgeSock) return;
+  const buf = Buffer.from(rawStr, "utf8");
+  for (const addr of getLocalBroadcastTargets()) {
+    try { udpBridgeSock.send(buf, UDP_PORT, addr); } catch (_) {}
+  }
+}
+
+function startUdpLanBridge() {
+  try {
+    const sock = dgram.createSocket({ type: "udp4", reuseAddr: true });
+    sock.on("error", () => {});
+    sock.on("message", (buf) => {
+      let msg;
+      try { msg = JSON.parse(buf.toString("utf8")); } catch (_) { return; }
+      if (rememberMsgId(msg)) return;
+      for (const [peerSocket, peerMeta] of clients.entries()) {
+        if (msg.to && msg.to !== "ALL") {
+          if (peerMeta.peerId === msg.to || (peerMeta.role === "HOST" && `mototalkie-v3-host-${peerMeta.rideCode}` === msg.to)) {
+            sendWs(peerSocket, msg);
+          }
+        } else {
+          sendWs(peerSocket, msg);
+        }
+      }
+    });
+    sock.bind(UDP_PORT, () => {
+      try { sock.setBroadcast(true); } catch (_) {}
+      try { sock.addMembership(UDP_MULTICAST); } catch (_) {}
+      udpBridgeSock = sock;
+    });
+  } catch (_) {}
+}
 
 function encodeWsText(str) {
   const payload = Buffer.from(str, "utf8");
@@ -173,6 +241,7 @@ function attachWebSocketServer(server) {
         }
 
         // Route message to target peer or broadcast (for HOST_BEACON / JOIN_REQUEST)
+        const alreadySeen = rememberMsgId(msg);
         for (const [peerSocket, peerMeta] of clients.entries()) {
           if (peerSocket === socket) continue;
           if (msg.to && msg.to !== "ALL") {
@@ -182,6 +251,9 @@ function attachWebSocketServer(server) {
           } else {
             sendWs(peerSocket, msg);
           }
+        }
+        if (!alreadySeen) {
+          broadcastUdpSignal(JSON.stringify(msg));
         }
       }
     });
@@ -201,6 +273,9 @@ const server = useHttps
   : http.createServer(requestHandler);
 
 attachWebSocketServer(server);
+if (!process.env.DISABLE_UDP_BRIDGE) {
+  startUdpLanBridge();
+}
 
 server.listen(PORT, "0.0.0.0", () => {
   const proto = useHttps ? "https" : "http";
