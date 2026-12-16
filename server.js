@@ -1,4 +1,4 @@
-// Zero-dependency Local Wi-Fi / Hotspot Offline Server & Signaling Hub for BikeTalk
+// Zero-dependency Local Wi-Fi / Hotspot Offline Server & Signaling Hub for Moto Talkie
 // Usage: node server.js (optional HTTPS if key.pem & cert.pem exist in this folder)
 const http = require("http");
 const https = require("https");
@@ -176,7 +176,7 @@ function attachWebSocketServer(server) {
         for (const [peerSocket, peerMeta] of clients.entries()) {
           if (peerSocket === socket) continue;
           if (msg.to) {
-            if (peerMeta.peerId === msg.to || (peerMeta.role === "HOST" && `biketalk-v3-host-${peerMeta.rideCode}` === msg.to)) {
+            if (peerMeta.peerId === msg.to || (peerMeta.role === "HOST" && `mototalkie-v3-host-${peerMeta.rideCode}` === msg.to)) {
               sendWs(peerSocket, msg);
             }
           } else {
@@ -204,7 +204,7 @@ attachWebSocketServer(server);
 
 server.listen(PORT, "0.0.0.0", () => {
   const proto = useHttps ? "https" : "http";
-  console.log(`\nBikeTalk Offline LAN Server running (${proto.toUpperCase()} + WebSocket):`);
+  console.log(`\nMoto Talkie Offline LAN Server running (${proto.toUpperCase()} + WebSocket):`);
   console.log(`  Local:   ${proto}://localhost:${PORT}`);
   const nets = os.networkInterfaces();
   for (const name of Object.keys(nets)) {

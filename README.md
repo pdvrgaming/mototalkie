@@ -1,4 +1,4 @@
-# BikeTalk — Tactical Radio Intercom
+# Moto Talkie — Tactical Radio Intercom
 
 Offline-first, peer-to-peer WebRTC motorcycle and group voice intercom built as an installable Progressive Web App (PWA) with a zero-dependency local LAN/Hotspot signaling server.
 
@@ -7,7 +7,7 @@ Offline-first, peer-to-peer WebRTC motorcycle and group voice intercom built as 
 ## Key Features
 
 ### Hybrid Signaling & Zero-Internet Operation
-BikeTalk automatically selects the best available signaling path without locking you into a single network mode:
+Moto Talkie automatically selects the best available signaling path without locking you into a single network mode:
 - **Local Wi-Fi / Hotspot LAN WebSocket (`server.js`)**: Zero-dependency Node.js HTTP/HTTPS + RFC 6455 WebSocket hub for group rides over a phone hotspot or local router with no internet access.
 - **Offline Camera QR & Manual Key Pair**: Direct WebRTC SDP exchange via `QRCode`, `BarcodeDetector` / `jsQR`, and gzip-compressed `BTZ1:` tokens over `RTCPeerConnection` DataChannels — works with zero internet and no server.
 - **PeerJS Cloud Broker (`vendor/peerjs.min.js`)**: Automatic 4-digit channel discovery and STUN/WebRTC signaling when internet connectivity is available.
@@ -18,7 +18,7 @@ BikeTalk automatically selects the best available signaling path without locking
 - **SQUAD**: Live squad roster, quick voice target selector (`ALL (GROUP)` or individual `@RIDER`), one-tap DM jump, shareable join URL + QR drawer, and Host moderation (`MUTE`, flashing `WARN` siren overlay, and `KICK`).
 - **CHAT**: One-tap tactical quick cards (`PULL OVER`, `FUEL LOW`, `HAZARD`, `WAIT UP`, `SLOW DOWN`, `ALL GOOD`) alongside group and direct text messaging over WebRTC DataChannels and the signaling bus.
 - **ALERTS**: Chronological notifications log with `CLEAR ALL`.
-- **SETTINGS**: Hardware mic/speaker routing (`SCAN HW` / `setSinkId`), real-time Web Audio **TX/RX Radio Effects & Voice Noise Cancellation**, and **5 Skins with Day & Night Modes**.
+- **SETTINGS**: Collapsible sections for hardware mic/speaker routing (`SCAN HW` / `setSinkId`), real-time Web Audio **TX/RX Radio Effects & Voice Noise Cancellation**, and **5 Skins with Day & Night Modes** (Green backlit Night LCD / Amber backlit Day LCD).
 
 ### Real-Time TX/RX Radio Effects, Noise Cancellation & Themes
 - **DSP Scope**: Apply effects and noise cancellation to **`TX VOICE`**, **`RX VOICE`**, or **`TX + RX`** simultaneously without dropping active calls.
@@ -55,7 +55,7 @@ By default the server listens on port `8080` (override with `PORT=3000 node serv
 > Place `key.pem` and `cert.pem` next to `server.js` to automatically launch in **HTTPS + WSS** mode (`key.pem` / `cert.pem` are ignored by `.gitignore`), or test locally on `http://localhost:8080`.
 
 ### 2. Static / HTTPS Hosting (Online + Cached Offline PWA)
-Serve the directory from any static HTTPS host (such as GitHub Pages). On first load, `sw.js` caches all local assets (`index.html`, `manifest.webmanifest`, `icon.svg`, and `vendor/*`) for offline use.
+Serve the directory from any static HTTPS host (such as GitHub Pages). On first load, `sw.js` caches all local assets (`index.html`, `manifest.webmanifest`, `icon.svg`, `icon-180.png`, `icon-192.png`, `icon-512.png`, and `vendor/*`) for offline use.
 
 ### 3. Direct Offline QR / Key Pairing (No Server, No Internet)
 1. **Host** taps `HOST TX` and opens the QR / Offline Pair drawer in the **SQUAD** tab.
@@ -70,9 +70,10 @@ Serve the directory from any static HTTPS host (such as GitHub Pages). On first 
 | :--- | :--- |
 | `index.html` | Single-file PWA UI, WebRTC mesh engine, Web Audio DSP pipeline, QR pairing, and signaling client |
 | `server.js` | Zero-dependency HTTP/HTTPS static file server and RFC 6455 WebSocket signaling relay |
-| `sw.js` | Service worker (`biketalk-pwa-v8`) with network-first + 3s timeout cache fallback |
+| `sw.js` | Service worker (`mototalkie-pwa-v10`) with network-first + 3s timeout cache fallback |
 | `manifest.webmanifest` | Standalone PWA manifest and theme metadata |
-| `icon.svg` | Vector app icon |
+| `icon.svg`, `icon-*.png` | Vector icon and iOS/Android PNG icons (`180`, `192`, `512`) |
+| `CROSS_PLATFORM_PLAN.md` | Multi-channel architecture and native iOS/Android/Windows development plan |
 | `vendor/peerjs.min.js` | Bundled PeerJS library for offline-capable loading |
 | `vendor/qrcode.min.js` | Bundled QR code generator |
 | `vendor/jsQR.min.js` | Bundled QR code decoder fallback when `BarcodeDetector` is unavailable |

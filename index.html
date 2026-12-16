@@ -5,10 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#14171c" id="metaThemeColor" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Moto Talkie" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>BikeTalk — Tactical Radio Intercom</title>
+  <title>Moto Talkie — Tactical Radio Intercom</title>
+  <meta name="description" content="Moto Talkie is an offline-first peer-to-peer WebRTC motorcycle and group walkie-talkie intercom PWA with local Wi-Fi, hotspot, QR pairing, and real-time voice DSP filters." />
+  <meta name="keywords" content="Moto Talkie, MotoTalkie, motorcycle intercom, offline walkie talkie, WebRTC intercom, helmet radio PWA, P2P voice chat, group ride radio" />
+  <meta name="robots" content="index, follow" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Moto Talkie — Tactical Radio Intercom" />
+  <meta property="og:description" content="Offline-first P2P WebRTC motorcycle and group radio intercom with local Wi-Fi, QR pairing, and voice DSP filters." />
+  <meta property="og:image" content="./icon-512.png" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Moto Talkie — Tactical Radio Intercom" />
+  <meta name="twitter:description" content="Offline-first P2P WebRTC motorcycle and group radio intercom." />
+  <meta name="twitter:image" content="./icon-512.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
 
   <!-- Local offline-cached libraries (zero internet dependency) -->
@@ -385,7 +398,9 @@
       background: var(--bg-page);
       color: var(--text-main);
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      -webkit-user-select: none;
       user-select: none;
+      -webkit-touch-callout: none;
       -webkit-tap-highlight-color: transparent;
       overflow: hidden;
     }
@@ -530,19 +545,36 @@
       flex-shrink: 0;
     }
 
-    /* SIMPLE, NECESSARY-ONLY RADIO LCD */
+    /* AUTHENTIC BACKLIT RADIO LCD (GREEN NIGHT / AMBER DAY) */
     .radio-lcd {
       flex-shrink: 0;
       margin: 8px 12px 0;
       padding: 12px 14px;
       border-radius: var(--radius-card);
-      background-color: var(--lcd-bg);
-      background-image: var(--lcd-pattern);
-      border: 2px solid var(--lcd-border);
-      box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.32);
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 8px;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    html[data-mode="dark"] .radio-lcd {
+      background: linear-gradient(180deg, #00d924 0%, #00b81d 100%);
+      border: 2px solid #047a16;
+      box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.28), 0 0 20px rgba(0, 217, 36, 0.24);
+      --lcd-text: #032408;
+      --lcd-sub: #064210;
+      --accent-text: #032408;
+      --meter-seg: repeating-linear-gradient(90deg, transparent 0 4px, rgba(0, 198, 28, 0.85) 4px 6px);
+    }
+
+    html[data-mode="light"] .radio-lcd {
+      background: linear-gradient(180deg, #ff9900 0%, #e07b00 100%);
+      border: 2px solid #9a5200;
+      box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.22), 0 0 20px rgba(255, 153, 0, 0.24);
+      --lcd-text: #2b1400;
+      --lcd-sub: #4d2600;
+      --accent-text: #2b1400;
+      --meter-seg: repeating-linear-gradient(90deg, transparent 0 4px, rgba(236, 130, 0, 0.85) 4px 6px);
     }
 
     .lcd-top-row {
@@ -550,14 +582,15 @@
       align-items: center;
       justify-content: space-between;
       padding-bottom: 6px;
-      border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+      border-bottom: 1px solid rgba(0, 0, 0, 0.16);
+      gap: 8px;
     }
 
     .tel-role {
       font-size: 11px;
       font-weight: 800;
-      letter-spacing: 0.14em;
-      color: var(--accent-text);
+      letter-spacing: 0.12em;
+      color: var(--lcd-text);
     }
 
     .tel-status {
@@ -573,12 +606,12 @@
       width: 8px;
       height: 8px;
       border-radius: 999px;
-      background: #52525b;
+      background: var(--lcd-sub);
     }
 
     .lcd-mid-row {
       display: flex;
-      align-items: baseline;
+      align-items: flex-end;
       justify-content: space-between;
       gap: 10px;
     }
@@ -586,16 +619,16 @@
     .lcd-mini-label {
       font-size: 9px;
       font-weight: 800;
-      letter-spacing: 0.14em;
+      letter-spacing: 0.12em;
       color: var(--lcd-sub);
       text-transform: uppercase;
     }
 
     .tel-code {
-      font-size: 32px;
+      font-size: 34px;
       font-weight: 800;
       letter-spacing: 0.16em;
-      line-height: 1.05;
+      line-height: 1;
       color: var(--lcd-text);
       margin-top: 2px;
       display: block;
@@ -609,12 +642,74 @@
       display: block;
     }
 
+    /* CHANNEL DECK BAR (PUBLIC/PRIVATE + DROPDOWN + +/-/^/v) */
+    .channel-deck-bar {
+      flex-shrink: 0;
+      margin: 6px 12px 0;
+      padding: 5px 8px;
+      border-radius: var(--radius-btn);
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: var(--card-shadow);
+    }
+
+    .scope-switch-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 8px;
+      height: 32px;
+      border-radius: 999px;
+      border: 1px solid var(--border-card);
+      background: var(--bg-input);
+      color: var(--text-main);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .scope-pip {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--accent-2);
+    }
+    .scope-switch-pill[data-scope="private"] .scope-pip {
+      background: var(--accent);
+    }
+
+    .deck-circle-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      border: 1px solid var(--border-card);
+      background: var(--bg-sec);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+      touch-action: manipulation;
+    }
+    .deck-circle-btn:active {
+      transform: translateY(1px);
+      box-shadow: none;
+    }
+
     .tel-meters {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 12px;
       padding-top: 7px;
-      border-top: 1px solid rgba(128, 128, 128, 0.25);
+      border-top: 1px solid rgba(0, 0, 0, 0.16);
     }
 
     .meter-col {
@@ -643,9 +738,9 @@
 
     .meter-track {
       width: 100%;
-      height: 8px;
-      background: rgba(0, 0, 0, 0.35);
-      border-radius: 4px;
+      height: 10px;
+      background: rgba(0, 0, 0, 0.18);
+      border-radius: 3px;
       overflow: hidden;
       position: relative;
     }
@@ -660,15 +755,49 @@
     .meter-fill-tx {
       height: 100%;
       width: 0%;
-      background: var(--accent);
+      background: var(--lcd-text);
       transition: width 60ms linear;
     }
 
     .meter-fill-rx {
       height: 100%;
       width: 0%;
-      background: var(--accent-2);
+      background: var(--lcd-text);
       transition: width 60ms linear;
+    }
+
+    /* COLLAPSIBLE SETTINGS CARDS */
+    details.setup-card {
+      padding: 0;
+      gap: 0;
+    }
+    details.setup-card > summary.setup-summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    details.setup-card > summary.setup-summary::-webkit-details-marker { display: none; }
+    .setup-chevron {
+      transition: transform 0.18s ease;
+      color: var(--text-dim);
+      flex-shrink: 0;
+    }
+    details.setup-card[open] > summary.setup-summary {
+      border-bottom: 1px solid var(--border-card);
+    }
+    details.setup-card[open] .setup-chevron {
+      transform: rotate(90deg);
+      color: var(--accent-text);
+    }
+    .setup-body {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
 
     /* QUICK VOICE BAR DIRECTLY BELOW LCD */
@@ -852,6 +981,9 @@
       border: 1px solid rgba(255, 255, 255, 0.22);
       cursor: pointer;
       touch-action: manipulation;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -862,6 +994,7 @@
       letter-spacing: 0.1em;
       transition: transform 0.08s ease, box-shadow 0.08s ease;
     }
+    .circle-btn-sm * { pointer-events: none; -webkit-user-select: none; user-select: none; }
     .circle-btn-sm:active { transform: translateY(4px); }
 
     .circle-host {
@@ -916,71 +1049,101 @@
     }
 
     .ptt-outer-ring {
-      width: 184px;
-      height: 184px;
+      width: 192px;
+      height: 192px;
       border-radius: 9999px;
       padding: 13px;
       background: var(--bezel-bg);
-      border: 2.5px solid var(--bezel-border);
+      border: 3px solid var(--bezel-border);
       box-shadow:
-        inset 0 4px 10px rgba(0, 0, 0, 0.55),
-        0 14px 30px rgba(0, 0, 0, 0.35);
+        inset 0 4px 12px rgba(0, 0, 0, 0.6),
+        0 14px 32px rgba(0, 0, 0, 0.4);
       display: flex;
       align-items: center;
       justify-content: center;
+      position: relative;
       transition: box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .ptt-outer-ring::before {
+      content: "";
+      position: absolute;
+      inset: 5px;
+      border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      pointer-events: none;
     }
     .ptt-outer-ring.on-air {
       border-color: #ef4444;
       box-shadow:
-        inset 0 4px 10px rgba(0, 0, 0, 0.55),
-        0 0 28px rgba(239, 68, 68, 0.55);
+        inset 0 4px 12px rgba(0, 0, 0, 0.55),
+        0 0 32px rgba(239, 68, 68, 0.6);
     }
 
     .tx-circle {
       width: 100%;
       height: 100%;
       border-radius: 9999px;
-      border: 1.5px solid rgba(255, 255, 255, 0.26);
+      border: 2px solid rgba(255, 255, 255, 0.24);
       color: #ffffff;
       cursor: pointer;
-      touch-action: manipulation;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+      position: relative;
+      transition: box-shadow 0.08s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+    .tx-circle * {
+      pointer-events: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    .tx-cap-inner {
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       gap: 4px;
       text-align: center;
-      padding: 8px;
-      transition: transform 0.07s ease, box-shadow 0.07s ease;
+      width: 100%;
+      height: 100%;
+      border-radius: 9999px;
+      border: 1px dashed rgba(255, 255, 255, 0.2);
+      transition: transform 0.06s ease;
     }
 
     .tx-red-live {
-      background: radial-gradient(circle at 35% 25%, #ff6b6b 0%, #ef4444 45%, #b91c1c 100%);
+      background: radial-gradient(circle at 35% 25%, #ff6b6b 0%, #ef4444 48%, #b91c1c 100%);
       box-shadow:
-        0 8px 0 #7f1d1d,
-        0 12px 24px rgba(220, 38, 38, 0.5),
-        inset 0 2px 2px rgba(255, 255, 255, 0.42);
+        0 7px 0 #7f1d1d,
+        0 12px 24px rgba(220, 38, 38, 0.52),
+        inset 0 2px 3px rgba(255, 255, 255, 0.45);
+    }
+    .tx-red-live.pressed .tx-cap-inner, .tx-red-live:active .tx-cap-inner {
+      transform: translateY(3px);
     }
     .tx-red-live.pressed, .tx-red-live:active {
-      transform: translateY(5px);
       box-shadow:
         0 3px 0 #7f1d1d,
-        0 6px 12px rgba(220, 38, 38, 0.4),
-        inset 0 2px 4px rgba(0, 0, 0, 0.3);
+        0 6px 14px rgba(220, 38, 38, 0.42),
+        inset 0 3px 6px rgba(0, 0, 0, 0.35);
     }
 
     .tx-red-standby {
-      background: radial-gradient(circle at 35% 25%, #dc2626 0%, #991b1b 55%, #691010 100%);
+      background: radial-gradient(circle at 35% 25%, #dc2626 0%, #991b1b 58%, #691010 100%);
       box-shadow:
-        0 8px 0 #450a0a,
+        0 7px 0 #450a0a,
         0 10px 20px rgba(0, 0, 0, 0.45),
-        inset 0 2px 2px rgba(255, 255, 255, 0.25);
+        inset 0 2px 3px rgba(255, 255, 255, 0.26);
     }
-    .tx-red-standby:active {
-      transform: translateY(5px);
-      box-shadow: 0 3px 0 #450a0a;
-    }
+    .tx-red-standby:active .tx-cap-inner { transform: translateY(3px); }
+    .tx-red-standby:active { box-shadow: 0 3px 0 #450a0a; }
 
     .tx-muted-host {
       background: radial-gradient(circle, #3b1215, #1f0709);
@@ -1194,6 +1357,43 @@
       cursor: pointer;
     }
 
+    /* IN-APP CONFIRM & CHANNEL MODALS */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 55;
+      background: rgba(0, 0, 0, 0.72);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .modal-box {
+      width: 100%;
+      max-width: 340px;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-card);
+      border-radius: var(--radius-card);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.6);
+    }
+    .modal-title {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--text-main);
+    }
+    .modal-body {
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
     @keyframes warnFlashBg {
       0% { background: rgba(127, 29, 29, 0.88); }
       100% { background: rgba(180, 83, 9, 0.9); }
@@ -1218,7 +1418,7 @@
 <body>
 
   <main id="chassisRoot" class="app-shell">
-    <h1 class="visually-hidden">BikeTalk Tactical Radio Intercom</h1>
+    <h1 class="visually-hidden">Moto Talkie Tactical Radio Intercom</h1>
 
     <!-- FLASHING WARNING ICON OVERLAY -->
     <div id="warnOverlay" role="alert" class="warn-overlay hidden" title="Tap to dismiss warning">
@@ -1258,8 +1458,8 @@
       <button type="button" id="btnCloseBanner" class="mini-btn" aria-label="Dismiss toast">X</button>
     </div>
 
-    <!-- SIMPLE, NECESSARY-ONLY RADIO LCD -->
-    <section aria-label="Radio LCD" class="radio-lcd">
+    <!-- AUTHENTIC BACKLIT RADIO LCD (GREEN NIGHT / AMBER DAY) -->
+    <section id="lcdScreen" aria-label="Radio LCD" class="radio-lcd">
       <div class="lcd-top-row">
         <span id="roleBadge" class="mono tel-role">STANDBY</span>
         <span class="tel-status">
@@ -1296,6 +1496,19 @@
         </div>
       </div>
     </section>
+
+    <!-- FUTURE MULTI-CHANNEL DECK (HIDDEN UNTIL CROSS-PLATFORM PHASE) -->
+    <div id="channelDeckBar" class="channel-deck-bar hidden" aria-hidden="true">
+      <button type="button" id="btnChannelScope" class="mono scope-switch-pill" data-scope="public">
+        <span class="scope-pip" aria-hidden="true"></span>
+        <span id="btnScopeLabel">PUB</span>
+      </button>
+      <label for="channelSelect" class="visually-hidden">Select Channel</label>
+      <select id="channelSelect" class="mono field-select voice-select"></select>
+      <button type="button" id="btnAddChannel" class="mono deck-circle-btn">+</button>
+      <button type="button" id="btnPrevChannel" class="mono deck-circle-btn">^</button>
+      <button type="button" id="btnNextChannel" class="mono deck-circle-btn">v</button>
+    </div>
 
     <!-- QUICK VOICE TARGET DROPDOWN DIRECTLY BELOW LCD -->
     <div id="quickVoiceBar" class="quick-voice-bar hidden">
@@ -1402,10 +1615,12 @@
           <div class="ptt-stage">
             <div id="pttOuterRing" class="ptt-outer-ring on-air">
               <button type="button" id="btnPrimaryTx" class="tx-circle tx-red-live">
-                <svg id="micIconLive" aria-hidden="true" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>
-                <svg id="micIconMuted" aria-hidden="true" class="hidden" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.25 9.75L19.5 12m0 0l2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6l4.72-4.72a.75.75 0 011.28.531V19.94a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.506-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.395C2.806 8.757 3.63 8.25 4.51 8.25H6.75z"/></svg>
-                <span id="txMainLabel" class="mono" style="font-size:13px;font-weight:800;letter-spacing:0.1em;">TX OPEN</span>
-                <span id="txSubLabel" class="mono" style="font-size:9px;font-weight:700;opacity:0.9;">TAP TO MUTE</span>
+                <div class="tx-cap-inner">
+                  <svg id="micIconLive" aria-hidden="true" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>
+                  <svg id="micIconMuted" aria-hidden="true" class="hidden" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.25 9.75L19.5 12m0 0l2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6l4.72-4.72a.75.75 0 011.28.531V19.94a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.506-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.395C2.806 8.757 3.63 8.25 4.51 8.25H6.75z"/></svg>
+                  <span id="txMainLabel" class="mono" style="font-size:13px;font-weight:800;letter-spacing:0.1em;">TX OPEN</span>
+                  <span id="txSubLabel" class="mono" style="font-size:9px;font-weight:700;opacity:0.9;">TAP TO MUTE</span>
+                </div>
               </button>
             </div>
             <div id="voiceTargetStatus" class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);letter-spacing:0.1em;">VOICE → ALL (GROUP)</div>
@@ -1515,114 +1730,132 @@
         </div>
       </section>
 
-      <!-- TAB 5: SETTINGS (DEVICES, DSP FILTERS & THEMES) -->
+      <!-- TAB 5: SETTINGS (COLLAPSIBLE CARDS FOR DEVICES, DSP FILTERS & THEMES) -->
       <section id="tabSetup" class="tab-pane hidden">
-        <div class="card">
-          <div class="row-between">
+        <details class="card setup-card">
+          <summary class="setup-summary">
             <span class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);letter-spacing:0.1em;">AUDIO DEVICES</span>
-            <button type="button" id="btnRefreshDevices" class="mini-btn mono" style="color:var(--accent-text);">SCAN HW</button>
-          </div>
-          <label for="micSelect" class="visually-hidden">Microphone Input</label>
-          <select id="micSelect" class="mono field-select">
-            <option value="">MIC: DEFAULT</option>
-          </select>
-          <div id="speakerSelectWrap">
-            <label for="speakerSelect" class="visually-hidden">Speaker Output</label>
-            <select id="speakerSelect" class="mono field-select">
-              <option value="">OUT: DEFAULT</option>
+            <span class="row-wrap" style="gap:6px;">
+              <span id="setupDevicesBadge" class="mono" style="font-size:10px;font-weight:800;color:var(--accent-text);">DEFAULT</span>
+              <svg class="setup-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </span>
+          </summary>
+          <div class="setup-body">
+            <div class="row-between">
+              <span class="mono" style="font-size:10px;color:var(--text-dim);">SELECT MIC &amp; OUTPUT</span>
+              <button type="button" id="btnRefreshDevices" class="mini-btn mono" style="color:var(--accent-text);">SCAN HW</button>
+            </div>
+            <label for="micSelect" class="visually-hidden">Microphone Input</label>
+            <select id="micSelect" class="mono field-select">
+              <option value="">MIC: DEFAULT</option>
             </select>
+            <div id="speakerSelectWrap">
+              <label for="speakerSelect" class="visually-hidden">Speaker Output</label>
+              <select id="speakerSelect" class="mono field-select">
+                <option value="">OUT: DEFAULT</option>
+              </select>
+            </div>
           </div>
-        </div>
+        </details>
 
-        <div class="card">
-          <div class="row-between">
+        <details class="card setup-card">
+          <summary class="setup-summary">
             <span class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);letter-spacing:0.1em;">RADIO EFFECTS &amp; NOISE CANCEL</span>
-            <span id="dspActiveBadge" class="mono" style="font-size:10px;font-weight:800;color:var(--accent-text);">BYPASS</span>
-          </div>
-
-          <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;" id="dspScopeGrid">
-            <button type="button" class="mini-btn mono" data-dsp-scope="TX">TX VOICE</button>
-            <button type="button" class="mini-btn mono" data-dsp-scope="RX">RX VOICE</button>
-            <button type="button" class="mini-btn mini-btn-active mono" data-dsp-scope="BOTH">TX + RX</button>
-          </div>
-
-          <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;" id="dspPresetGrid">
-            <button type="button" class="mini-btn mini-btn-amber mono" data-dsp-preset="BYPASS">CLEAN</button>
-            <button type="button" class="mini-btn mono" data-dsp-preset="WALKIE">WALKIE</button>
-            <button type="button" class="mini-btn mono" data-dsp-preset="TELEPHONY">TELEPHONY</button>
-            <button type="button" class="mini-btn mono" data-dsp-preset="DEFENCE">DEFENCE</button>
-            <button type="button" class="mini-btn mono" data-dsp-preset="VOICE_NC">VOICE NC</button>
-            <button type="button" class="mini-btn mono" data-dsp-preset="WIND">WIND NC</button>
-          </div>
-
-          <div class="dsp-slider-row">
-            <div class="row-between">
-              <label for="dspHpfRange" class="mono" style="font-size:10px;color:var(--text-muted);">HIGH-PASS (WIND CUT)</label>
-              <span id="dspHpfVal" class="mono" style="font-size:10px;font-weight:800;color:var(--text-main);">80 Hz</span>
+            <span class="row-wrap" style="gap:6px;">
+              <span id="dspActiveBadge" class="mono" style="font-size:10px;font-weight:800;color:var(--accent-text);">BYPASS</span>
+              <svg class="setup-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </span>
+          </summary>
+          <div class="setup-body">
+            <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;" id="dspScopeGrid">
+              <button type="button" class="mini-btn mono" data-dsp-scope="TX">TX VOICE</button>
+              <button type="button" class="mini-btn mono" data-dsp-scope="RX">RX VOICE</button>
+              <button type="button" class="mini-btn mini-btn-active mono" data-dsp-scope="BOTH">TX + RX</button>
             </div>
-            <input id="dspHpfRange" type="range" min="80" max="600" step="10" value="80" class="dsp-range" />
-          </div>
 
-          <div class="dsp-slider-row">
-            <div class="row-between">
-              <label for="dspLpfRange" class="mono" style="font-size:10px;color:var(--text-muted);">LOW-PASS (HISS CUT)</label>
-              <span id="dspLpfVal" class="mono" style="font-size:10px;font-weight:800;color:var(--text-main);">8000 Hz</span>
+            <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;" id="dspPresetGrid">
+              <button type="button" class="mini-btn mini-btn-amber mono" data-dsp-preset="BYPASS">CLEAN</button>
+              <button type="button" class="mini-btn mono" data-dsp-preset="WALKIE">WALKIE</button>
+              <button type="button" class="mini-btn mono" data-dsp-preset="TELEPHONY">TELEPHONY</button>
+              <button type="button" class="mini-btn mono" data-dsp-preset="DEFENCE">DEFENCE</button>
+              <button type="button" class="mini-btn mono" data-dsp-preset="VOICE_NC">VOICE NC</button>
+              <button type="button" class="mini-btn mono" data-dsp-preset="WIND">WIND NC</button>
             </div>
-            <input id="dspLpfRange" type="range" min="1800" max="8000" step="100" value="8000" class="dsp-range" />
-          </div>
 
-          <div class="dsp-slider-row">
-            <div class="row-between">
-              <label for="dspNoiseRange" class="mono" style="font-size:10px;color:var(--text-muted);">RADIO STATIC NOISE</label>
-              <span id="dspNoiseVal" class="mono" style="font-size:10px;font-weight:800;color:var(--text-main);">OFF</span>
+            <div class="dsp-slider-row">
+              <div class="row-between">
+                <label for="dspHpfRange" class="mono" style="font-size:10px;color:var(--text-muted);">HIGH-PASS (WIND CUT)</label>
+                <span id="dspHpfVal" class="mono" style="font-size:10px;font-weight:800;color:var(--text-main);">80 Hz</span>
+              </div>
+              <input id="dspHpfRange" type="range" min="80" max="600" step="10" value="80" class="dsp-range" />
             </div>
-            <input id="dspNoiseRange" type="range" min="0" max="40" step="1" value="0" class="dsp-range" />
-          </div>
 
-          <div class="dsp-slider-row">
-            <div class="row-between">
-              <label for="dspGateRange" class="mono" style="font-size:10px;color:var(--text-muted);">NOISE GATE (NC FLOOR)</label>
-              <span id="dspGateVal" class="mono" style="font-size:10px;font-weight:800;color:var(--text-main);">OFF</span>
+            <div class="dsp-slider-row">
+              <div class="row-between">
+                <label for="dspLpfRange" class="mono" style="font-size:10px;color:var(--text-muted);">LOW-PASS (HISS CUT)</label>
+                <span id="dspLpfVal" class="mono" style="font-size:10px;font-weight:800;color:var(--text-main);">8000 Hz</span>
+              </div>
+              <input id="dspLpfRange" type="range" min="1800" max="8000" step="100" value="8000" class="dsp-range" />
             </div>
-            <input id="dspGateRange" type="range" min="0" max="35" step="1" value="0" class="dsp-range" />
-          </div>
 
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding-top:2px;">
-            <button type="button" id="btnToggleVoiceNc" aria-pressed="false" class="mini-btn mono" style="padding:8px 4px;font-size:9px;">VOICE NC: OFF</button>
-            <button type="button" id="btnToggleEchoGuard" aria-pressed="true" class="mini-btn mini-btn-active mono" style="padding:8px 4px;font-size:9px;">ECHO GUARD: ON</button>
-            <button type="button" id="btnToggleComp" aria-pressed="false" class="mini-btn mono" style="padding:8px 4px;font-size:9px;">COMP: OFF</button>
-            <button type="button" id="btnToggleSquelch" aria-pressed="false" class="mini-btn mono" style="padding:8px 4px;font-size:9px;">SQUELCH: OFF</button>
-          </div>
-        </div>
+            <div class="dsp-slider-row">
+              <div class="row-between">
+                <label for="dspNoiseRange" class="mono" style="font-size:10px;color:var(--text-muted);">RADIO STATIC NOISE</label>
+                <span id="dspNoiseVal" class="mono" style="font-size:10px;font-weight:800;color:var(--text-main);">OFF</span>
+              </div>
+              <input id="dspNoiseRange" type="range" min="0" max="40" step="1" value="0" class="dsp-range" />
+            </div>
 
-        <div class="card">
-          <div class="row-between">
+            <div class="dsp-slider-row">
+              <div class="row-between">
+                <label for="dspGateRange" class="mono" style="font-size:10px;color:var(--text-muted);">NOISE GATE (NC FLOOR)</label>
+                <span id="dspGateVal" class="mono" style="font-size:10px;font-weight:800;color:var(--text-main);">OFF</span>
+              </div>
+              <input id="dspGateRange" type="range" min="0" max="35" step="1" value="0" class="dsp-range" />
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding-top:2px;">
+              <button type="button" id="btnToggleVoiceNc" aria-pressed="false" class="mini-btn mono" style="padding:8px 4px;font-size:9px;">VOICE NC: OFF</button>
+              <button type="button" id="btnToggleEchoGuard" aria-pressed="true" class="mini-btn mini-btn-active mono" style="padding:8px 4px;font-size:9px;">ECHO GUARD: ON</button>
+              <button type="button" id="btnToggleComp" aria-pressed="false" class="mini-btn mono" style="padding:8px 4px;font-size:9px;">COMP: OFF</button>
+              <button type="button" id="btnToggleSquelch" aria-pressed="false" class="mini-btn mono" style="padding:8px 4px;font-size:9px;">SQUELCH: OFF</button>
+            </div>
+          </div>
+        </details>
+
+        <details class="card setup-card">
+          <summary class="setup-summary">
             <span class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);letter-spacing:0.1em;">THEMES (DAY &amp; NIGHT)</span>
-            <span class="mono" style="font-size:10px;color:var(--text-dim);" id="themeModeBadge">NIGHT</span>
+            <span class="row-wrap" style="gap:6px;">
+              <span class="mono" style="font-size:10px;font-weight:800;color:var(--accent-text);" id="themeModeBadge">NIGHT</span>
+              <svg class="setup-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </span>
+          </summary>
+          <div class="setup-body">
+            <div class="skins-grid" id="skinsGrid">
+              <button type="button" class="skin-card mono" data-skin-pick="tactical">
+                <span>TACTICAL</span>
+                <span style="font-size:9px;color:var(--text-dim);">RUGGED BEZEL</span>
+              </button>
+              <button type="button" class="skin-card mono" data-skin-pick="moto">
+                <span>MOTO GP</span>
+                <span style="font-size:9px;color:var(--text-dim);">CARBON &amp; GAUGE</span>
+              </button>
+              <button type="button" class="skin-card mono" data-skin-pick="stealth">
+                <span>STEALTH</span>
+                <span style="font-size:9px;color:var(--text-dim);">GLASS &amp; HALO</span>
+              </button>
+              <button type="button" class="mini-btn skin-card mono" data-skin-pick="retro" style="align-items:flex-start;text-align:left;">
+                <span>RETRO 80s</span>
+                <span style="font-size:9px;color:var(--text-dim);">WALKIE BOX</span>
+              </button>
+              <button type="button" class="skin-card mono" data-skin-pick="mil-spec" style="grid-column:1 / -1;">
+                <span>MIL-SPEC OPS</span>
+                <span style="font-size:9px;color:var(--text-dim);">NVG PHOSPHOR NIGHT / DESERT COYOTE DAY</span>
+              </button>
+            </div>
           </div>
-          <div class="skins-grid" id="skinsGrid">
-            <button type="button" class="skin-card mono" data-skin-pick="tactical">
-              <span>TACTICAL</span>
-              <span style="font-size:9px;color:var(--text-dim);">RUGGED BEZEL</span>
-            </button>
-            <button type="button" class="skin-card mono" data-skin-pick="moto">
-              <span>MOTO GP</span>
-              <span style="font-size:9px;color:var(--text-dim);">CARBON &amp; GAUGE</span>
-            </button>
-            <button type="button" class="skin-card mono" data-skin-pick="stealth">
-              <span>STEALTH</span>
-              <span style="font-size:9px;color:var(--text-dim);">GLASS &amp; HALO</span>
-            </button>
-            <button type="button" class="skin-card mono" data-skin-pick="retro">
-              <span>RETRO 80s</span>
-              <span style="font-size:9px;color:var(--text-dim);">WALKIE BOX</span>
-            </button>
-            <button type="button" class="skin-card mono" data-skin-pick="mil-spec" style="grid-column:1 / -1;">
-              <span>MIL-SPEC OPS</span>
-              <span style="font-size:9px;color:var(--text-dim);">NVG PHOSPHOR NIGHT / DESERT COYOTE DAY</span>
-            </button>
-          </div>
-        </div>
+        </details>
       </section>
 
     </div>
@@ -1659,6 +1892,33 @@
     </nav>
 
     <div id="remoteAudioBin" class="hidden"></div>
+
+    <!-- CUSTOM IN-APP CLOSE CHANNEL CONFIRMATION MODAL -->
+    <div id="closeChannelModal" role="alertdialog" aria-modal="true" aria-labelledby="closeModalTitle" class="modal-backdrop hidden">
+      <div class="modal-box">
+        <div id="closeModalTitle" class="mono modal-title" style="color:#f87171;">CLOSE CHANNEL?</div>
+        <p id="closeModalDesc" class="mono modal-body">Are you sure you want to close this channel?</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button type="button" id="btnCancelCloseModal" class="tactile-btn btn-sec mono" style="font-size:11px;min-height:40px;">STAY</button>
+          <button type="button" id="btnConfirmCloseModal" class="tactile-btn mono" style="background:#dc2626;color:#ffffff;font-size:11px;min-height:40px;">CLOSE</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CUSTOM ADD CHANNEL MODAL -->
+    <div id="addChannelModal" role="dialog" aria-modal="true" aria-labelledby="addChannelTitle" class="modal-backdrop hidden">
+      <div class="modal-box">
+        <div id="addChannelTitle" class="mono modal-title">NEW CHANNEL</div>
+        <label for="newChannelNameInput" class="visually-hidden">Channel Name</label>
+        <input id="newChannelNameInput" type="text" maxlength="14" placeholder="#CHANNELNAME" class="mono field-input" style="text-transform:uppercase;" />
+        <label for="newChannelCodeInput" class="visually-hidden">4-Digit Channel Code</label>
+        <input id="newChannelCodeInput" type="text" inputmode="numeric" maxlength="4" placeholder="4-DIGIT CODE (AUTO)" class="mono field-input code-input" />
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button type="button" id="btnCancelAddChannel" class="tactile-btn btn-sec mono" style="font-size:11px;min-height:40px;">CANCEL</button>
+          <button type="button" id="btnSaveAddChannel" class="tactile-btn btn-emerald mono" style="font-size:11px;min-height:40px;">CREATE</button>
+        </div>
+      </div>
+    </div>
   </main>
 
   <script>
@@ -1756,7 +2016,23 @@
         activeCameraLoop: null,
         deferredInstallPrompt: null,
         warnOverlayTimer: null,
-        pendingUpdateReload: false
+        pendingUpdateReload: false,
+        activePttPointerId: null,
+        channelScope: "public",
+        channelIndex: { public: 0, private: 0 },
+        channels: {
+          public: [
+            { name: "#RIDESQUAD", code: "4821" },
+            { name: "#HIGHWAYOPS", code: "6190" },
+            { name: "#CITYCRUISE", code: "3074" }
+          ],
+          private: [
+            { name: "#MYFAMILY", code: "9142" },
+            { name: "#LEADSWEEP", code: "7358" },
+            { name: "#RESCUEPING", code: "5504" }
+          ]
+        },
+        pendingConfirmAction: null
       };
 
       const el = {
@@ -1774,8 +2050,26 @@
         btnPwaInstall: document.getElementById("btnPwaInstall"),
         btnPwaDismiss: document.getElementById("btnPwaDismiss"),
         roleBadge: document.getElementById("roleBadge"),
+        lcdScreen: document.getElementById("lcdScreen"),
         lcdMainCode: document.getElementById("lcdMainCode"),
         lcdTargetLabel: document.getElementById("lcdTargetLabel"),
+        setupDevicesBadge: document.getElementById("setupDevicesBadge"),
+        btnChannelScope: document.getElementById("btnChannelScope"),
+        btnScopeLabel: document.getElementById("btnScopeLabel"),
+        channelSelect: document.getElementById("channelSelect"),
+        btnAddChannel: document.getElementById("btnAddChannel"),
+        btnPrevChannel: document.getElementById("btnPrevChannel"),
+        btnNextChannel: document.getElementById("btnNextChannel"),
+        closeChannelModal: document.getElementById("closeChannelModal"),
+        closeModalTitle: document.getElementById("closeModalTitle"),
+        closeModalDesc: document.getElementById("closeModalDesc"),
+        btnCancelCloseModal: document.getElementById("btnCancelCloseModal"),
+        btnConfirmCloseModal: document.getElementById("btnConfirmCloseModal"),
+        addChannelModal: document.getElementById("addChannelModal"),
+        newChannelNameInput: document.getElementById("newChannelNameInput"),
+        newChannelCodeInput: document.getElementById("newChannelCodeInput"),
+        btnCancelAddChannel: document.getElementById("btnCancelAddChannel"),
+        btnSaveAddChannel: document.getElementById("btnSaveAddChannel"),
         quickVoiceBar: document.getElementById("quickVoiceBar"),
         voiceTargetSelect: document.getElementById("voiceTargetSelect"),
         hostQrBox: document.getElementById("hostQrBox"),
@@ -1879,7 +2173,7 @@
         const isLight = (m === "light");
         el.themeIcon.textContent = isLight ? "☾" : "☀";
         el.themeLabel.textContent = isLight ? "NIGHT" : "DAY";
-        el.themeModeBadge.textContent = isLight ? "DAY MODE" : "NIGHT MODE";
+        el.themeModeBadge.textContent = `${t.toUpperCase()} • ${isLight ? "DAY" : "NIGHT"}`;
         if (el.metaThemeColor) {
           el.metaThemeColor.setAttribute("content", THEME_COLORS[t][m]);
         }
@@ -1889,15 +2183,15 @@
         });
 
         try {
-          localStorage.setItem("biketalk_theme_style", t);
-          localStorage.setItem("biketalk_theme_mode", m);
+          localStorage.setItem("mototalkie_theme_style", t);
+          localStorage.setItem("mototalkie_theme_mode", m);
         } catch (_) {}
       }
 
       try {
         applyThemeAndMode(
-          localStorage.getItem("biketalk_theme_style") || "tactical",
-          localStorage.getItem("biketalk_theme_mode") || "dark"
+          localStorage.getItem("mototalkie_theme_style") || localStorage.getItem("biketalk_theme_style") || "tactical",
+          localStorage.getItem("mototalkie_theme_mode") || localStorage.getItem("biketalk_theme_mode") || "dark"
         );
       } catch (_) {
         applyThemeAndMode("tactical", "dark");
@@ -2351,10 +2645,10 @@
       // =========================================================================
       // 6. HYBRID SIGNALING BUS (LAN WebSocket + BroadcastChannel + PeerJS + DataChannel)
       // =========================================================================
-      const CHANNEL_NAME = "biketalk_local_lan_bus_v3";
+      const CHANNEL_NAME = "mototalkie_local_lan_bus_v3";
       const bc = ("BroadcastChannel" in window) ? new BroadcastChannel(CHANNEL_NAME) : null;
 
-      function hostBrokerIdForCode(code) { return `biketalk-v3-host-${code}`; }
+      function hostBrokerIdForCode(code) { return `mototalkie-v3-host-${code}`; }
 
       function isPrivateLanHost(hostname) {
         if (!hostname) return false;
@@ -2665,6 +2959,9 @@
           }
           if (prevMic) el.micSelect.value = prevMic;
           if (prevSpk) el.speakerSelect.value = prevSpk;
+          if (el.setupDevicesBadge) {
+            el.setupDevicesBadge.textContent = `${inputs.length || 1} MIC • ${outputs.length || 1} OUT`;
+          }
         } catch (_) {
           showBanner("HW SCAN ERR", true);
         }
@@ -3100,7 +3397,7 @@
         };
 
         pc.ondatachannel = (ev) => {
-          if (ev.channel && ev.channel.label === "biketalk-chat") attachDataChannel(session, ev.channel);
+          if (ev.channel && ev.channel.label === "mototalkie-chat") attachDataChannel(session, ev.channel);
         };
 
         pc.onicecandidate = (event) => {
@@ -3168,7 +3465,7 @@
         const session = state.peers.get(targetPeerId);
         if (!session || session.pc.signalingState === "closed") return;
         try {
-          if (!session.dc && !iceRestart) attachDataChannel(session, session.pc.createDataChannel("biketalk-chat"));
+          if (!session.dc && !iceRestart) attachDataChannel(session, session.pc.createDataChannel("mototalkie-chat"));
           const offer = await session.pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: false, iceRestart });
           offer.sdp = tuneSdpForOpusVoice(offer.sdp);
           await session.pc.setLocalDescription(offer);
@@ -3880,10 +4177,14 @@
         notifyMuteState();
       });
 
+      el.btnPrimaryTx.addEventListener("contextmenu", (e) => e.preventDefault());
+
       el.btnPrimaryTx.addEventListener("pointerdown", (e) => {
         ensureAudioContextUnlocked();
         if (state.txMode !== "PTT" || state.forceMutedByHost) return;
         e.preventDefault();
+        state.activePttPointerId = e.pointerId;
+        try { el.btnPrimaryTx.setPointerCapture(e.pointerId); } catch (_) {}
         state.isPttPressed = true;
         if (state.squelchTail || state.dspPreset !== "BYPASS") playKeyUpTone();
         else playRadioBeep(1350, 0.04);
@@ -3891,8 +4192,13 @@
         notifyMuteState();
       });
 
-      const releasePtt = () => {
+      const releasePtt = (e) => {
         if (state.txMode !== "PTT" || !state.isPttPressed) return;
+        if (e && state.activePttPointerId !== null && e.pointerId !== undefined && e.pointerId !== state.activePttPointerId) return;
+        if (state.activePttPointerId !== null) {
+          try { el.btnPrimaryTx.releasePointerCapture(state.activePttPointerId); } catch (_) {}
+        }
+        state.activePttPointerId = null;
         state.isPttPressed = false;
         if (state.squelchTail) playSquelchTail();
         else playRadioBeep(750, 0.05);
@@ -3901,8 +4207,12 @@
       };
 
       el.btnPrimaryTx.addEventListener("pointerup", releasePtt);
-      el.btnPrimaryTx.addEventListener("pointerleave", releasePtt);
       el.btnPrimaryTx.addEventListener("pointercancel", releasePtt);
+      el.btnPrimaryTx.addEventListener("lostpointercapture", releasePtt);
+      window.addEventListener("blur", () => releasePtt());
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState !== "visible") releasePtt();
+      });
 
       // =========================================================================
       // 12. OFFLINE QR & MANUAL KEY DIRECT PAIR
@@ -3957,7 +4267,7 @@
         state.peerId = freshPeerId();
         removePeerSession("OFFLINE-HOST");
         const session = getOrCreatePeerSession("OFFLINE-HOST", "OFFLINE HOST", "HOST", { offlineOnly: true, isManualOffline: true });
-        attachDataChannel(session, session.pc.createDataChannel("biketalk-chat"));
+        attachDataChannel(session, session.pc.createDataChannel("mototalkie-chat"));
         const offer = await session.pc.createOffer({ offerToReceiveAudio: true });
         offer.sdp = tuneSdpForOpusVoice(offer.sdp);
         await session.pc.setLocalDescription(offer);
@@ -4148,7 +4458,7 @@
 
           state.role = "CLIENT";
           state.peerId = freshPeerId();
-          state.hostLogicalId = (targetHostId && !targetHostId.startsWith("biketalk-v3-host-")) ? targetHostId : null;
+          state.hostLogicalId = (targetHostId && !targetHostId.startsWith("mototalkie-v3-host-")) ? targetHostId : null;
           state.rosterSnapshot = [];
           state.rideCode = cleanCode;
           state.pendingLanJoin = { type: "JOIN_REQUEST", to: targetHostId || hostBrokerIdForCode(cleanCode), rideCode: cleanCode };
@@ -4162,6 +4472,7 @@
           setQrDrawerOpen(false);
           showScreen("INTERCOM");
           setAppTab("RADIO");
+          renderChannelDeck();
           renderConnectedRoster();
           await requestWakeLock();
 
@@ -4186,24 +4497,24 @@
         el.statusDot.className = "status-dot";
         el.hwLed.className = "hw-led";
         if (anyConnected) {
-          el.statusDot.style.background = "var(--accent-2)";
-          el.statusDot.style.boxShadow = "0 0 8px var(--accent-2)";
+          el.statusDot.style.background = "var(--lcd-text)";
+          el.statusDot.style.boxShadow = "none";
           el.hwLed.style.background = "var(--accent-2)";
           el.hwLed.style.boxShadow = "0 0 10px var(--accent-2)";
           el.statusText.textContent = "LINKED";
           startStatsPolling();
         } else if (anySyncing) {
           el.statusDot.classList.add("pulse");
-          el.statusDot.style.background = "var(--accent)";
+          el.statusDot.style.background = "var(--lcd-sub)";
           el.hwLed.style.background = "var(--accent)";
           el.statusText.textContent = "SYNCING";
         } else if (state.role === "HOST") {
           el.statusDot.classList.add("pulse");
-          el.statusDot.style.background = "var(--accent)";
+          el.statusDot.style.background = "var(--lcd-text)";
           el.hwLed.style.background = "var(--accent)";
           el.statusText.textContent = "TX LIVE";
         } else {
-          el.statusDot.style.background = "#52525b";
+          el.statusDot.style.background = "var(--lcd-sub)";
           el.hwLed.style.background = "#3b82f6";
           el.statusText.textContent = "LINKING";
         }
@@ -4384,7 +4695,6 @@
         setQrDrawerOpen(false);
 
         el.roleBadge.textContent = "STANDBY";
-        el.lcdMainCode.textContent = "----";
         el.statusText.textContent = "READY";
         el.statusDot.className = "status-dot";
         el.statusDot.style.cssText = "";
@@ -4396,13 +4706,151 @@
         el.remoteMeter.style.width = "0%";
         showScreen("HOME");
         setAppTab("RADIO");
+        renderChannelDeck();
 
         if (state.pendingUpdateReload) window.location.reload();
       }
 
       // =========================================================================
-      // 14. NAVIGATION & INITIALIZATION
+      // 14. CHANNEL DECK, CONFIRMATION MODAL & NAVIGATION
       // =========================================================================
+      (function loadSavedChannels() {
+        try {
+          const saved = JSON.parse(localStorage.getItem("mototalkie_channels_v1") || localStorage.getItem("biketalk_channels_v1") || "null");
+          if (saved && Array.isArray(saved.public) && saved.public.length && Array.isArray(saved.private) && saved.private.length) {
+            state.channels = saved;
+          }
+        } catch (_) {}
+      })();
+
+      function saveChannels() {
+        try { localStorage.setItem("mototalkie_channels_v1", JSON.stringify(state.channels)); } catch (_) {}
+      }
+
+      function getActivePresetChannel() {
+        const list = state.channels[state.channelScope] || state.channels.public;
+        const idx = Math.max(0, Math.min(state.channelIndex[state.channelScope] || 0, list.length - 1));
+        state.channelIndex[state.channelScope] = idx;
+        return { list, idx, ch: list[idx] };
+      }
+
+      function findChannelByCode(code) {
+        for (const s of ["public", "private"]) {
+          const idx = state.channels[s].findIndex(c => c.code === code);
+          if (idx !== -1) return { scope: s, idx, ch: state.channels[s][idx] };
+        }
+        return null;
+      }
+
+      function renderChannelDeck() {
+        el.lcdMainCode.textContent = state.rideCode || "----";
+        const isPub = state.channelScope === "public";
+        const { list, idx } = getActivePresetChannel();
+        el.btnChannelScope.setAttribute("data-scope", state.channelScope);
+        el.btnScopeLabel.textContent = isPub ? "PUB" : "PRV";
+        el.channelSelect.innerHTML = "";
+        list.forEach((item, i) => {
+          const opt = document.createElement("option");
+          opt.value = String(i);
+          opt.textContent = `${item.name} (${item.code})`;
+          el.channelSelect.appendChild(opt);
+        });
+        el.channelSelect.value = String(idx);
+      }
+
+      function openCloseConfirmModal({ title, message, confirmLabel, onConfirm }) {
+        el.closeModalTitle.textContent = title;
+        el.closeModalDesc.textContent = message;
+        el.btnConfirmCloseModal.textContent = confirmLabel;
+        state.pendingConfirmAction = onConfirm;
+        el.closeChannelModal.classList.remove("hidden");
+      }
+
+      el.btnCancelCloseModal.addEventListener("click", () => {
+        state.pendingConfirmAction = null;
+        el.closeChannelModal.classList.add("hidden");
+      });
+
+      el.btnConfirmCloseModal.addEventListener("click", () => {
+        const fn = state.pendingConfirmAction;
+        state.pendingConfirmAction = null;
+        el.closeChannelModal.classList.add("hidden");
+        if (typeof fn === "function") fn();
+      });
+
+      function switchChannelOrConfirm(applySwitchFn) {
+        if (state.role !== "NONE" && state.rideCode) {
+          const wasHost = state.role === "HOST";
+          openCloseConfirmModal({
+            title: wasHost ? "CLOSE ACTIVE CHANNEL?" : "LEAVE ACTIVE CHANNEL?",
+            message: `Switching channels will ${wasHost ? "close" : "disconnect from"} CH ${state.rideCode}. Continue?`,
+            confirmLabel: wasHost ? "CLOSE & SWITCH" : "LEAVE & SWITCH",
+            onConfirm: () => {
+              disconnectRide(true);
+              applySwitchFn();
+              renderChannelDeck();
+            }
+          });
+          return;
+        }
+        applySwitchFn();
+        renderChannelDeck();
+      }
+
+      el.btnChannelScope.addEventListener("click", () => {
+        playRadioBeep(1120, 0.04);
+        switchChannelOrConfirm(() => {
+          state.channelScope = state.channelScope === "public" ? "private" : "public";
+        });
+      });
+
+      el.channelSelect.addEventListener("change", () => {
+        const nextIdx = Number(el.channelSelect.value) || 0;
+        playRadioBeep(1080, 0.04);
+        switchChannelOrConfirm(() => {
+          state.channelIndex[state.channelScope] = nextIdx;
+        });
+      });
+
+      el.btnPrevChannel.addEventListener("click", () => {
+        playRadioBeep(1020, 0.04);
+        switchChannelOrConfirm(() => {
+          const len = state.channels[state.channelScope].length;
+          state.channelIndex[state.channelScope] = (state.channelIndex[state.channelScope] - 1 + len) % len;
+        });
+      });
+
+      el.btnNextChannel.addEventListener("click", () => {
+        playRadioBeep(1160, 0.04);
+        switchChannelOrConfirm(() => {
+          const len = state.channels[state.channelScope].length;
+          state.channelIndex[state.channelScope] = (state.channelIndex[state.channelScope] + 1) % len;
+        });
+      });
+
+      el.btnAddChannel.addEventListener("click", () => {
+        el.newChannelNameInput.value = "";
+        el.newChannelCodeInput.value = "";
+        el.addChannelModal.classList.remove("hidden");
+        el.newChannelNameInput.focus();
+      });
+
+      el.btnCancelAddChannel.addEventListener("click", () => el.addChannelModal.classList.add("hidden"));
+      el.btnSaveAddChannel.addEventListener("click", () => {
+        let name = (el.newChannelNameInput.value || "").trim().toUpperCase().replace(/[^A-Z0-9#_-]/g, "");
+        if (!name) return showBanner("ENTER CHANNEL NAME", true);
+        if (!name.startsWith("#")) name = "#" + name;
+        let code = (el.newChannelCodeInput.value || "").trim();
+        if (!/^\d{4}$/.test(code)) code = String(Math.floor(1000 + Math.random() * 9000));
+        el.addChannelModal.classList.add("hidden");
+        switchChannelOrConfirm(() => {
+          state.channels[state.channelScope].push({ name, code });
+          state.channelIndex[state.channelScope] = state.channels[state.channelScope].length - 1;
+          saveChannels();
+        });
+        showBanner(`ADDED ${name} (${code})`, false);
+      });
+
       document.getElementById("btnRefreshDevices").addEventListener("click", () => {
         playRadioBeep(1000, 0.04);
         refreshAudioDevices(true);
@@ -4425,6 +4873,7 @@
           el.statusText.textContent = "TX LIVE";
           el.statNodes.textContent = "1";
           el.btnDisconnect.textContent = "CLOSE CHANNEL";
+          renderChannelDeck();
 
           renderQrInto(el.hostQrBox, buildJoinUrl(state.rideCode), 144);
           el.activeHostShareBar.classList.remove("hidden");
@@ -4476,7 +4925,18 @@
       document.getElementById("btnJoinByCode").addEventListener("click", () => joinDiscoveredRide(el.joinCodeInput.value));
       el.joinCodeInput.addEventListener("keydown", (e) => { if (e.key === "Enter") joinDiscoveredRide(el.joinCodeInput.value); });
       document.getElementById("btnCancelJoin").addEventListener("click", () => disconnectRide(false));
-      document.getElementById("btnDisconnect").addEventListener("click", () => disconnectRide(true));
+      document.getElementById("btnDisconnect").addEventListener("click", () => {
+        const isHost = state.role === "HOST";
+        const chLabel = state.rideCode ? `CH ${state.rideCode}` : "THIS CHANNEL";
+        openCloseConfirmModal({
+          title: isHost ? "CLOSE CHANNEL?" : "DROP LINK?",
+          message: isHost
+            ? `Are you sure you want to close ${chLabel} and disconnect all riders?`
+            : `Are you sure you want to leave ${chLabel}?`,
+          confirmLabel: isHost ? "CLOSE CHANNEL" : "DROP LINK",
+          onConfirm: () => disconnectRide(true)
+        });
+      });
 
       window.addEventListener("pagehide", () => { if (state.role !== "NONE") disconnectRide(true); });
 
@@ -4501,6 +4961,7 @@
         showBanner(`CH-${qrJoinCode} DETECTED — TAP LOCK TO JOIN`, false);
       }
 
+      renderChannelDeck();
       connectLocalLanWebSocket();
       refreshAudioDevices(false);
     })();
