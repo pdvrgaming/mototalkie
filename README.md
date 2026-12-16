@@ -1,18 +1,85 @@
-# BikeTalk — Tactical P2P Motorcycle & Helmet Intercom PWA
+# BikeTalk — Tactical Radio Intercom
 
-Offline-first, peer-to-peer WebRTC voice intercom and quick-card radio built for riders on local Wi-Fi, mobile hotspots, and helmet Bluetooth headsets.
+Offline-first, peer-to-peer WebRTC motorcycle and group voice intercom built as an installable Progressive Web App (PWA) with a zero-dependency local LAN/Hotspot signaling server.
 
-Live Web App (GitHub Pages): `https://pdvrgaming.github.io/biketalkie/`
+---
 
-## Features
+## Key Features
 
-- **App-Like Mobile Layout & Bottom Bar**: Viewport-locked single-screen radio shell with 4 tabs (`RADIO`, `SQUAD`, `CHAT`, `AUDIO`) and zero scrolling needed to transmit.
-- **4 Design Skins**: Switch anytime between **Tactical**, **Daylight** (high-contrast bright theme for sunlight), **Crimson**, and **Cyber Volt**.
-- **Immediate Host Speaking UI**: Tapping `HOST TX` opens the full transmit pad (`CONTINUOUS` or `PTT HOLD`), voice target selector, and live squad roster right away, with QR pairing cleanly tucked into the `SQUAD` tab.
-- **Online + Zero-Internet Offline Pairing**:
-  - **Hotspot / Wi-Fi with Internet**: Join via 4-digit code or `?join=XXXX` QR link with auto-reconnecting signaling and non-expiring STUN/LAN ICE.
-  - **Zero Internet (Camera QR-to-QR Pair)**: Built-in offline camera QR handshake (`BTZ1:` compressed SDP) works directly over local Wi-Fi/Hotspot with zero internet and zero server.
-  - **Optional LAN Server (`server.js`)**: Zero-dependency Node server for automatic `SCAN RX` host discovery on local Wi-Fi without internet.
-- **Multi-Rider Mesh & Moderation**: All riders hear each other, plus Host `MUTE` / `WARN` (with flashing screen alert) / `KICK`, individual voice targeting, and Group/DM Quick Cards (`PULL OVER`, `FUEL LOW`, `HAZARD`, `WAIT UP`, `SLOW DOWN`, `ALL GOOD`).
-- **Audio DSP & Echo Guard**: WebRTC echo cancellation + smart `ECHO GUARD` speaker ducking + optional `RADIO FX: VHF` bandpass/compressor/squelch tail.
-- **Installable PWA**: Network-First Service Worker auto-updates when online and runs offline from cache.
+### Hybrid Signaling & Zero-Internet Operation
+BikeTalk automatically selects the best available signaling path without locking you into a single network mode:
+- **Local Wi-Fi / Hotspot LAN WebSocket (`server.js`)**: Zero-dependency Node.js HTTP/HTTPS + RFC 6455 WebSocket hub for group rides over a phone hotspot or local router with no internet access.
+- **Offline Camera QR & Manual Key Pair**: Direct WebRTC SDP exchange via `QRCode`, `BarcodeDetector` / `jsQR`, and gzip-compressed `BTZ1:` tokens over `RTCPeerConnection` DataChannels — works with zero internet and no server.
+- **PeerJS Cloud Broker (`vendor/peerjs.min.js`)**: Automatic 4-digit channel discovery and STUN/WebRTC signaling when internet connectivity is available.
+- **Same-Device Local Bus**: `BroadcastChannel` + `localStorage` fallback for multi-tab local testing.
+
+### 5-Tab Tactical Console
+- **RADIO**: Host or scan nearby channels, join via 4-digit channel code, monitor live LCD telemetry (channel code, node count, RTT, TX/RX audio meters), switch between `CONTINUOUS` and `PTT HOLD` transmit modes, and control transmission with a tactile PTT switch.
+- **SQUAD**: Live squad roster, quick voice target selector (`ALL (GROUP)` or individual `@RIDER`), one-tap DM jump, shareable join URL + QR drawer, and Host moderation (`MUTE`, flashing `WARN` siren overlay, and `KICK`).
+- **CHAT**: One-tap tactical quick cards (`PULL OVER`, `FUEL LOW`, `HAZARD`, `WAIT UP`, `SLOW DOWN`, `ALL GOOD`) alongside group and direct text messaging over WebRTC DataChannels and the signaling bus.
+- **ALERTS**: Chronological notifications log with `CLEAR ALL`.
+- **SETTINGS**: Hardware mic/speaker routing (`SCAN HW` / `setSinkId`), real-time Web Audio **TX/RX Radio Effects & Voice Noise Cancellation**, and **5 Skins with Day & Night Modes**.
+
+### Real-Time TX/RX Radio Effects, Noise Cancellation & Themes
+- **DSP Scope**: Apply effects and noise cancellation to **`TX VOICE`**, **`RX VOICE`**, or **`TX + RX`** simultaneously without dropping active calls.
+- **DSP Presets**: `CLEAN` (Bypass), `WALKIE` (Walkie-Talkie RF bandpass + static + squelch), `TELEPHONY` (Tactical μ-law narrowband field phone), `DEFENCE` (Combat net modulation + crypto chirp tones + static), `VOICE NC` (Speech-focused Voice Noise Cancellation), and `WIND NC` (Highway helmet wind cut + noise gate).
+- **Custom Controls**: High-Pass Wind Cut (`80–600 Hz`), Low-Pass Hiss Cut (`1800–8000 Hz`), Radio Static Noise (`0–40%` carrier-gated hiss & crackle), Noise Gate (`0–35%`), `VOICE NC` (hardware + cascaded rumble cut + presence EQ), `ECHO GUARD` (automatic RX ducking during TX), Dynamics Compressor (`COMP`), and Radio `SQUELCH` tail & Roger/defence chirps.
+- **5 Dual-Mode Themes** (each with Day & Night palettes): `TACTICAL`, `MOTO GP`, `STEALTH`, `RETRO 80s`, and `MIL-SPEC OPS`.
+
+---
+
+## Architecture Overview
+
+```mermaid
+flowchart LR
+  RiderA["Rider A (PWA)"] -->|"WebRTC Opus Audio + DataChannel"| RiderB["Rider B (PWA)"]
+  RiderA <-->|"Signaling: LAN WS / PeerJS / QR"| Hub["Signaling Bus (server.js or PeerJS)"]
+  Hub <-->|"Signaling: LAN WS / PeerJS / QR"| RiderB
+```
+
+---
+
+## Quick Start
+
+### 1. Local Wi-Fi / Hotspot LAN Server (Recommended for Offline Group Rides)
+Requires **Node.js** (no `npm install` needed — zero external dependencies):
+
+```bash
+node server.js
+```
+
+By default the server listens on port `8080` (override with `PORT=3000 node server.js`) and prints both `localhost` and local Wi-Fi IPv4 URLs.
+
+> [!IMPORTANT]
+> Mobile browsers require a secure origin (`HTTPS` or `localhost`) to access the microphone and camera (`getUserMedia`).
+> Place `key.pem` and `cert.pem` next to `server.js` to automatically launch in **HTTPS + WSS** mode (`key.pem` / `cert.pem` are ignored by `.gitignore`), or test locally on `http://localhost:8080`.
+
+### 2. Static / HTTPS Hosting (Online + Cached Offline PWA)
+Serve the directory from any static HTTPS host (such as GitHub Pages). On first load, `sw.js` caches all local assets (`index.html`, `manifest.webmanifest`, `icon.svg`, and `vendor/*`) for offline use.
+
+### 3. Direct Offline QR / Key Pairing (No Server, No Internet)
+1. **Host** taps `HOST TX` and opens the QR / Offline Pair drawer in the **SQUAD** tab.
+2. **Rider** taps `SCAN RX`, opens `+ OFFLINE QR PAIR`, taps `1. SHOW MY QR`, and lets the Host scan it (`1. SCAN RIDER QR`).
+3. **Rider** scans the Host's answer QR (`2. SCAN HOST QR`) — or exchanges the `BTZ1:` key via `MANUAL KEY FALLBACK` — to establish a direct offline WebRTC audio + chat link.
+
+---
+
+## Project Structure
+
+| File | Purpose |
+| :--- | :--- |
+| `index.html` | Single-file PWA UI, WebRTC mesh engine, Web Audio DSP pipeline, QR pairing, and signaling client |
+| `server.js` | Zero-dependency HTTP/HTTPS static file server and RFC 6455 WebSocket signaling relay |
+| `sw.js` | Service worker (`biketalk-pwa-v8`) with network-first + 3s timeout cache fallback |
+| `manifest.webmanifest` | Standalone PWA manifest and theme metadata |
+| `icon.svg` | Vector app icon |
+| `vendor/peerjs.min.js` | Bundled PeerJS library for offline-capable loading |
+| `vendor/qrcode.min.js` | Bundled QR code generator |
+| `vendor/jsQR.min.js` | Bundled QR code decoder fallback when `BarcodeDetector` is unavailable |
+| `.gitignore` | Excludes TLS certificates (`*.pem`), `node_modules/`, and OS metadata files |
+
+---
+
+## Server Security & Protocol Notes
+- `server.js` validates static file paths with `path.relative` to prevent directory traversal outside the project root and returns `400` on malformed URLs and `403` on forbidden paths.
+- WebSocket frames are capped at 1 MB (`1048576` bytes), and Ping frames (`0x9`) echo their payload in Pong responses (`0xA`) per RFC 6455.

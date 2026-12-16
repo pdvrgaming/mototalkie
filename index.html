@@ -1536,15 +1536,23 @@
 
         <div class="card">
           <div class="row-between">
-            <span class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);letter-spacing:0.1em;">DSP VOICE FILTERS</span>
+            <span class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);letter-spacing:0.1em;">RADIO EFFECTS &amp; NOISE CANCEL</span>
             <span id="dspActiveBadge" class="mono" style="font-size:10px;font-weight:800;color:var(--accent-text);">BYPASS</span>
           </div>
 
-          <div class="dsp-preset-grid" id="dspPresetGrid">
-            <button type="button" class="mini-btn mini-btn-amber mono" data-dsp-preset="BYPASS">BYPASS</button>
-            <button type="button" class="mini-btn mono" data-dsp-preset="VHF">VHF RADIO</button>
-            <button type="button" class="mini-btn mono" data-dsp-preset="WIND">HELMET WIND</button>
-            <button type="button" class="mini-btn mono" data-dsp-preset="PRO">INTERCOM PRO</button>
+          <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;" id="dspScopeGrid">
+            <button type="button" class="mini-btn mono" data-dsp-scope="TX">TX VOICE</button>
+            <button type="button" class="mini-btn mono" data-dsp-scope="RX">RX VOICE</button>
+            <button type="button" class="mini-btn mini-btn-active mono" data-dsp-scope="BOTH">TX + RX</button>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:6px;" id="dspPresetGrid">
+            <button type="button" class="mini-btn mini-btn-amber mono" data-dsp-preset="BYPASS">CLEAN</button>
+            <button type="button" class="mini-btn mono" data-dsp-preset="WALKIE">WALKIE</button>
+            <button type="button" class="mini-btn mono" data-dsp-preset="TELEPHONY">TELEPHONY</button>
+            <button type="button" class="mini-btn mono" data-dsp-preset="DEFENCE">DEFENCE</button>
+            <button type="button" class="mini-btn mono" data-dsp-preset="VOICE_NC">VOICE NC</button>
+            <button type="button" class="mini-btn mono" data-dsp-preset="WIND">WIND NC</button>
           </div>
 
           <div class="dsp-slider-row">
@@ -1565,13 +1573,22 @@
 
           <div class="dsp-slider-row">
             <div class="row-between">
-              <label for="dspGateRange" class="mono" style="font-size:10px;color:var(--text-muted);">NOISE GATE</label>
+              <label for="dspNoiseRange" class="mono" style="font-size:10px;color:var(--text-muted);">RADIO STATIC NOISE</label>
+              <span id="dspNoiseVal" class="mono" style="font-size:10px;font-weight:800;color:var(--text-main);">OFF</span>
+            </div>
+            <input id="dspNoiseRange" type="range" min="0" max="40" step="1" value="0" class="dsp-range" />
+          </div>
+
+          <div class="dsp-slider-row">
+            <div class="row-between">
+              <label for="dspGateRange" class="mono" style="font-size:10px;color:var(--text-muted);">NOISE GATE (NC FLOOR)</label>
               <span id="dspGateVal" class="mono" style="font-size:10px;font-weight:800;color:var(--text-main);">OFF</span>
             </div>
             <input id="dspGateRange" type="range" min="0" max="35" step="1" value="0" class="dsp-range" />
           </div>
 
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding-top:2px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding-top:2px;">
+            <button type="button" id="btnToggleVoiceNc" aria-pressed="false" class="mini-btn mono" style="padding:8px 4px;font-size:9px;">VOICE NC: OFF</button>
             <button type="button" id="btnToggleEchoGuard" aria-pressed="true" class="mini-btn mini-btn-active mono" style="padding:8px 4px;font-size:9px;">ECHO GUARD: ON</button>
             <button type="button" id="btnToggleComp" aria-pressed="false" class="mini-btn mono" style="padding:8px 4px;font-size:9px;">COMP: OFF</button>
             <button type="button" id="btnToggleSquelch" aria-pressed="false" class="mini-btn mono" style="padding:8px 4px;font-size:9px;">SQUELCH: OFF</button>
@@ -1696,10 +1713,13 @@
         isPttPressed: false,
         echoGuard: true,
         radioFx: false,
+        dspScope: "BOTH",
         dspPreset: "BYPASS",
         dspHpf: 80,
         dspLpf: 8000,
+        dspNoise: 0,
         dspGate: 0,
+        voiceNc: false,
         dspComp: false,
         squelchTail: false,
         voiceTarget: "ALL",
@@ -1804,10 +1824,13 @@
         dspActiveBadge: document.getElementById("dspActiveBadge"),
         dspHpfRange: document.getElementById("dspHpfRange"),
         dspLpfRange: document.getElementById("dspLpfRange"),
+        dspNoiseRange: document.getElementById("dspNoiseRange"),
         dspGateRange: document.getElementById("dspGateRange"),
         dspHpfVal: document.getElementById("dspHpfVal"),
         dspLpfVal: document.getElementById("dspLpfVal"),
+        dspNoiseVal: document.getElementById("dspNoiseVal"),
         dspGateVal: document.getElementById("dspGateVal"),
+        btnToggleVoiceNc: document.getElementById("btnToggleVoiceNc"),
         btnToggleEchoGuard: document.getElementById("btnToggleEchoGuard"),
         btnToggleComp: document.getElementById("btnToggleComp"),
         btnToggleSquelch: document.getElementById("btnToggleSquelch"),
@@ -2130,29 +2153,52 @@
         } catch (_) {}
       }
 
-      function playSquelchTail() {
+      function playKeyUpTone() {
+        if (!state.squelchTail && state.dspPreset === "BYPASS") return;
+        if (state.dspPreset === "DEFENCE") {
+          playRadioBeep(1420, 0.035);
+          setTimeout(() => playRadioBeep(1860, 0.04), 38);
+        } else if (state.dspPreset === "TELEPHONY") {
+          playRadioBeep(980, 0.035);
+        } else {
+          playRadioBeep(1550, 0.04);
+        }
+      }
+
+      function playSquelchTail(quiet = false) {
         try {
           ensureAudioContextUnlocked();
           if (!state.audioCtx) return;
           const ctx = state.audioCtx;
-          const len = Math.floor(ctx.sampleRate * 0.09);
+          const dur = quiet ? 0.065 : 0.1;
+          const len = Math.floor(ctx.sampleRate * dur);
           const buf = ctx.createBuffer(1, len, ctx.sampleRate);
           const data = buf.getChannelData(0);
-          for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+          for (let i = 0; i < len; i++) {
+            const pop = Math.random() < 0.015 ? 1.8 : 1.0;
+            data[i] = Math.max(-1, Math.min(1, (Math.random() * 2 - 1) * pop)) * (1 - i / len);
+          }
           const src = ctx.createBufferSource();
           src.buffer = buf;
           const bp = ctx.createBiquadFilter();
           bp.type = "bandpass";
-          bp.frequency.value = 1800;
-          bp.Q.value = 1.4;
+          bp.frequency.value = state.dspPreset === "TELEPHONY" ? 1300 : 1850;
+          bp.Q.value = 1.3;
           const gain = ctx.createGain();
-          gain.gain.setValueAtTime(0.08, ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.09);
+          gain.gain.setValueAtTime(quiet ? 0.045 : 0.09, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
           src.connect(bp);
           bp.connect(gain);
           gain.connect(ctx.destination);
           src.start();
-          setTimeout(() => playRadioBeep(1150, 0.055), 75);
+          if (state.dspPreset === "DEFENCE") {
+            setTimeout(() => playRadioBeep(1680, 0.035), 45);
+            setTimeout(() => playRadioBeep(1120, 0.05), 85);
+          } else if (state.dspPreset === "TELEPHONY") {
+            setTimeout(() => playRadioBeep(1320, 0.04), 60);
+          } else {
+            setTimeout(() => playRadioBeep(1150, quiet ? 0.04 : 0.055), 75);
+          }
         } catch (_) {}
       }
 
@@ -2636,58 +2682,162 @@
         state.peers.forEach(peer => { if (peer.audioEl) applyOutputRoutingToElement(peer.audioEl); });
       });
 
-      function isDspGraphActive() {
-        return state.dspPreset !== "BYPASS" || state.dspHpf > 80 || state.dspLpf < 8000 || state.dspGate > 0 || state.dspComp;
+      const DSP_CURVES = (() => {
+        const linear = new Float32Array(256);
+        const walkie = new Float32Array(256);
+        const telephony = new Float32Array(256);
+        const defence = new Float32Array(256);
+        for (let i = 0; i < 256; i++) {
+          const x = (i * 2) / 256 - 1;
+          linear[i] = x;
+          // Walkie-talkie warm RF saturation
+          walkie[i] = ((3 + 14) * x * 20 * (Math.PI / 180)) / (Math.PI + 14 * Math.abs(x));
+          // Tactical field telephony μ-law quantized grit
+          const q = Math.round(x * 18) / 18;
+          telephony[i] = Math.tanh(q * 2.1);
+          // Defence combat net hard peak limiting + asymmetric odd harmonics
+          defence[i] = Math.tanh(x * 3.4) * 0.86 + (x * x * x * 0.14);
+        }
+        return { linear, walkie, telephony, defence };
+      })();
+
+      let sharedStaticBuffer = null;
+      function getSharedRadioNoiseBuffer(ctx) {
+        if (sharedStaticBuffer && sharedStaticBuffer.sampleRate === ctx.sampleRate) return sharedStaticBuffer;
+        const len = Math.floor(ctx.sampleRate * 2.5);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const ch = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          const white = Math.random() * 2 - 1;
+          last = (last + 0.12 * white) / 1.12;
+          const crackle = Math.random() < 0.004 ? (Math.random() * 2 - 1) * 1.9 : 0;
+          ch[i] = Math.max(-1, Math.min(1, last * 1.45 + white * 0.45 + crackle));
+        }
+        sharedStaticBuffer = buf;
+        return buf;
       }
 
-      function updateDspLiveParams() {
-        if (!state.dspNodes || !state.audioCtx) return;
+      function isDspGraphActive() {
+        return state.dspPreset !== "BYPASS" || state.voiceNc || state.dspHpf > 80 || state.dspLpf < 8000 || state.dspNoise > 0 || state.dspGate > 0 || state.dspComp;
+      }
+
+      function shouldApplyDspTo(direction) {
+        return isDspGraphActive() && (state.dspScope === "BOTH" || state.dspScope === direction);
+      }
+
+      function pickCurveForPreset(preset) {
+        if (preset === "WALKIE") return DSP_CURVES.walkie;
+        if (preset === "TELEPHONY") return DSP_CURVES.telephony;
+        if (preset === "DEFENCE") return DSP_CURVES.defence;
+        return DSP_CURVES.linear;
+      }
+
+      function applyDspParamsToGraph(nodes, isCarrierOpen = true) {
+        if (!nodes || !state.audioCtx) return;
         const now = state.audioCtx.currentTime;
-        state.dspNodes.hp.frequency.setTargetAtTime(state.dspHpf, now, 0.02);
-        state.dspNodes.lp.frequency.setTargetAtTime(state.dspLpf, now, 0.02);
-        state.dspNodes.comp.threshold.setTargetAtTime(state.dspComp ? -24 : 0, now, 0.02);
-        state.dspNodes.comp.ratio.setTargetAtTime(state.dspComp ? 8 : 1, now, 0.02);
-        state.dspNodes.shaper.curve = (state.dspPreset === "VHF") ? state.dspNodes.vhfCurve : state.dspNodes.linearCurve;
-        if (state.dspGate <= 0) state.dspNodes.gateGain.gain.setTargetAtTime(1.0, now, 0.02);
+        const ncHpf = state.voiceNc ? Math.max(state.dspHpf, 210) : state.dspHpf;
+        nodes.hp.frequency.setTargetAtTime(ncHpf, now, 0.02);
+        nodes.hp2.frequency.setTargetAtTime(state.voiceNc ? ncHpf : 25, now, 0.02);
+        nodes.lp.frequency.setTargetAtTime(state.dspLpf, now, 0.02);
+        nodes.presence.gain.setTargetAtTime((state.voiceNc || state.dspPreset !== "BYPASS") ? 4.2 : 0, now, 0.02);
+        nodes.comp.threshold.setTargetAtTime((state.dspComp || state.voiceNc) ? -24 : 0, now, 0.02);
+        nodes.comp.ratio.setTargetAtTime((state.dspComp || state.voiceNc) ? 8 : 1, now, 0.02);
+        nodes.shaper.curve = pickCurveForPreset(state.dspPreset);
+        nodes.modDepth.gain.setTargetAtTime(state.dspPreset === "DEFENCE" ? 0.24 : 0.0, now, 0.02);
+        const effectiveNoise = isCarrierOpen ? (state.dspNoise / 100) * 0.28 : 0.0;
+        nodes.noiseGain.gain.setTargetAtTime(effectiveNoise, now, 0.03);
+        const effGate = Math.max(state.dspGate, state.voiceNc ? 9 : 0);
+        if (effGate <= 0) nodes.gateGain.gain.setTargetAtTime(1.0, now, 0.02);
+      }
+
+      function createRadioDspGraph(sourceStream, direction) {
+        ensureAudioContextUnlocked();
+        const ctx = state.audioCtx;
+        const src = ctx.createMediaStreamSource(sourceStream);
+
+        const hp = ctx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.Q.value = 0.85;
+
+        // Second-order cascade activated during Voice NC for steep wind/engine noise rejection
+        const hp2 = ctx.createBiquadFilter();
+        hp2.type = "highpass";
+        hp2.Q.value = 0.9;
+
+        const presence = ctx.createBiquadFilter();
+        presence.type = "peaking";
+        presence.frequency.value = 1850;
+        presence.Q.value = 1.25;
+
+        const lp = ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.Q.value = 0.9;
+
+        const shaper = ctx.createWaveShaper();
+        const modGain = ctx.createGain();
+        modGain.gain.value = 1.0;
+
+        // Subtle defence combat net AM/ring shimmer oscillator
+        const modOsc = ctx.createOscillator();
+        modOsc.type = "sine";
+        modOsc.frequency.value = 46;
+        const modDepth = ctx.createGain();
+        modDepth.gain.value = 0.0;
+        modOsc.connect(modDepth);
+        modDepth.connect(modGain.gain);
+        modOsc.start();
+
+        const comp = ctx.createDynamicsCompressor();
+        const gateGain = ctx.createGain();
+        gateGain.gain.value = 1.0;
+
+        // Real RF static / crackle carrier generator mixed before compressor & gate
+        const noiseSrc = ctx.createBufferSource();
+        noiseSrc.buffer = getSharedRadioNoiseBuffer(ctx);
+        noiseSrc.loop = true;
+        const noiseBp = ctx.createBiquadFilter();
+        noiseBp.type = "bandpass";
+        noiseBp.frequency.value = 1550;
+        noiseBp.Q.value = 0.9;
+        const noiseGain = ctx.createGain();
+        noiseGain.gain.value = 0.0;
+        noiseSrc.connect(noiseBp);
+        noiseBp.connect(noiseGain);
+        noiseGain.connect(comp);
+        noiseSrc.start();
+
+        const dest = ctx.createMediaStreamDestination();
+        src.connect(hp);
+        hp.connect(hp2);
+        hp2.connect(presence);
+        presence.connect(lp);
+        lp.connect(shaper);
+        shaper.connect(modGain);
+        modGain.connect(comp);
+        comp.connect(gateGain);
+        gateGain.connect(dest);
+
+        const nodes = { direction, src, hp, hp2, presence, lp, shaper, modGain, modOsc, modDepth, comp, gateGain, noiseSrc, noiseBp, noiseGain, dest };
+        applyDspParamsToGraph(nodes, direction === "TX" ? isLocallyTransmitting() : false);
+        return nodes;
+      }
+
+      function destroyDspGraph(nodes) {
+        if (!nodes) return;
+        try { nodes.modOsc.stop(); } catch (_) {}
+        try { nodes.noiseSrc.stop(); } catch (_) {}
+        try { nodes.src.disconnect(); } catch (_) {}
+        try { nodes.noiseSrc.disconnect(); } catch (_) {}
       }
 
       function buildOutgoingStream() {
         cleanupDspNodes();
         if (!state.rawMicStream) return null;
-        if (!isDspGraphActive()) { state.localStream = state.rawMicStream; return state.localStream; }
+        if (!shouldApplyDspTo("TX")) { state.localStream = state.rawMicStream; return state.localStream; }
         try {
-          ensureAudioContextUnlocked();
-          const ctx = state.audioCtx;
-          const src = ctx.createMediaStreamSource(state.rawMicStream);
-          const hp = ctx.createBiquadFilter();
-          hp.type = "highpass";
-          hp.frequency.value = state.dspHpf;
-          const lp = ctx.createBiquadFilter();
-          lp.type = "lowpass";
-          lp.frequency.value = state.dspLpf;
-          const shaper = ctx.createWaveShaper();
-          const vhfCurve = new Float32Array(256);
-          const linearCurve = new Float32Array(256);
-          for (let i = 0; i < 256; i++) {
-            const x = (i * 2) / 256 - 1;
-            linearCurve[i] = x;
-            vhfCurve[i] = ((3 + 12) * x * 20 * (Math.PI / 180)) / (Math.PI + 12 * Math.abs(x));
-          }
-          shaper.curve = (state.dspPreset === "VHF") ? vhfCurve : linearCurve;
-          const comp = ctx.createDynamicsCompressor();
-          comp.threshold.value = state.dspComp ? -24 : 0;
-          comp.ratio.value = state.dspComp ? 8 : 1;
-          const gateGain = ctx.createGain();
-          gateGain.gain.value = 1.0;
-          const dest = ctx.createMediaStreamDestination();
-          src.connect(hp);
-          hp.connect(lp);
-          lp.connect(shaper);
-          shaper.connect(comp);
-          comp.connect(gateGain);
-          gateGain.connect(dest);
-          state.dspNodes = { src, hp, lp, shaper, vhfCurve, linearCurve, comp, gateGain, dest };
-          state.localStream = dest.stream;
+          state.dspNodes = createRadioDspGraph(state.rawMicStream, "TX");
+          state.localStream = state.dspNodes.dest.stream;
           return state.localStream;
         } catch (_) {
           state.localStream = state.rawMicStream;
@@ -2696,7 +2846,38 @@
       }
 
       function cleanupDspNodes() {
-        if (state.dspNodes) { try { state.dspNodes.src.disconnect(); } catch (_) {} state.dspNodes = null; }
+        if (state.dspNodes) { destroyDspGraph(state.dspNodes); state.dspNodes = null; }
+      }
+
+      function applyRxDspPipeline(session) {
+        if (!session || !session.rawRxStream || !session.audioEl) return;
+        const wantRxDsp = shouldApplyDspTo("RX");
+        if (wantRxDsp) {
+          if (session.rxDspNodes) {
+            applyDspParamsToGraph(session.rxDspNodes, true);
+          } else {
+            try {
+              session.rxDspNodes = createRadioDspGraph(session.rawRxStream, "RX");
+              session.audioEl.srcObject = session.rxDspNodes.dest.stream;
+              session.audioEl.play().catch(() => {});
+            } catch (_) {
+              session.audioEl.srcObject = session.rawRxStream;
+            }
+          }
+        } else {
+          if (session.rxDspNodes) {
+            destroyDspGraph(session.rxDspNodes);
+            session.rxDspNodes = null;
+          }
+          if (session.audioEl.srcObject !== session.rawRxStream) {
+            session.audioEl.srcObject = session.rawRxStream;
+            session.audioEl.play().catch(() => {});
+          }
+        }
+      }
+
+      function rebuildAllRxPipelines() {
+        state.peers.forEach(peer => applyRxDspPipeline(peer));
       }
 
       function syncOutgoingTrackToPeers() {
@@ -2883,10 +3064,17 @@
           }
         }
 
+        const rawRxAudioEl = document.createElement("audio");
+        rawRxAudioEl.autoplay = true;
+        rawRxAudioEl.playsInline = true;
+        rawRxAudioEl.muted = true;
+        rawRxAudioEl.volume = 0;
+
         const audioEl = document.createElement("audio");
         audioEl.autoplay = true;
         audioEl.playsInline = true;
         audioEl.volume = 1.0;
+        el.remoteAudioBin.appendChild(rawRxAudioEl);
         el.remoteAudioBin.appendChild(audioEl);
 
         const session = {
@@ -2901,6 +3089,11 @@
           selfMuted: false,
           connected: false,
           isManualOffline: Boolean(options.isManualOffline),
+          rawRxAudioEl,
+          rawRxStream: null,
+          rxDspNodes: null,
+          lastRxSpeechAt: 0,
+          rxCarrierActive: false,
           audioEl,
           iceRestartTimer: null,
           lastSeen: Date.now()
@@ -2920,7 +3113,10 @@
           if (event.track && event.track.kind !== "audio") return;
           if (event.track) event.track.enabled = !session.mutedByHost;
           const remoteStream = (event.streams && event.streams[0]) ? event.streams[0] : new MediaStream([event.track]);
-          if (audioEl.srcObject !== remoteStream) audioEl.srcObject = remoteStream;
+          session.rawRxStream = remoteStream;
+          if (session.rawRxAudioEl.srcObject !== remoteStream) session.rawRxAudioEl.srcObject = remoteStream;
+          session.rawRxAudioEl.play().catch(() => {});
+          applyRxDspPipeline(session);
           audioEl.muted = Boolean(session.mutedByHost);
           if (session.mutedByHost) audioEl.volume = 0;
           await applyOutputRoutingToElement(audioEl);
@@ -2987,8 +3183,10 @@
         const rxEntry = state.rxAnalysers.get(remotePeerId);
         if (rxEntry && rxEntry.source) { try { rxEntry.source.disconnect(); } catch (_) {} }
         state.rxAnalysers.delete(remotePeerId);
+        if (session.rxDspNodes) { destroyDspGraph(session.rxDspNodes); session.rxDspNodes = null; }
         try { if (session.dc) session.dc.close(); } catch (_) {}
         try { session.pc.close(); } catch (_) {}
+        if (session.rawRxAudioEl) { session.rawRxAudioEl.srcObject = null; session.rawRxAudioEl.remove(); }
         if (session.audioEl) { session.audioEl.srcObject = null; session.audioEl.remove(); }
         state.peers.delete(remotePeerId);
         if (state.voiceTarget === remotePeerId) setVoiceTarget("ALL");
@@ -3481,27 +3679,40 @@
       }
 
       // =========================================================================
-      // 11. TX MODE, ECHO GUARD & DSP VOICE FILTERS
+      // 11. TX/RX RADIO NOISE EFFECTS, VOICE NOISE CANCELLATION & PTT
       // =========================================================================
       const DSP_PRESETS = {
-        BYPASS: { hpf: 80,  lpf: 8000, gate: 0,  comp: false, squelch: false },
-        VHF:    { hpf: 350, lpf: 2800, gate: 8,  comp: true,  squelch: true  },
-        WIND:   { hpf: 320, lpf: 5200, gate: 14, comp: true,  squelch: false },
-        PRO:    { hpf: 160, lpf: 6500, gate: 8,  comp: true,  squelch: false }
+        BYPASS:    { label: "CLEAN",     hpf: 80,  lpf: 8000, noise: 0,  gate: 0,  nc: false, comp: false, squelch: false },
+        WALKIE:    { label: "WALKIE",    hpf: 420, lpf: 2600, noise: 14, gate: 8,  nc: false, comp: true,  squelch: true  },
+        TELEPHONY: { label: "TELEPHONY", hpf: 320, lpf: 3300, noise: 7,  gate: 6,  nc: false, comp: true,  squelch: true  },
+        DEFENCE:   { label: "DEFENCE",   hpf: 380, lpf: 2900, noise: 11, gate: 10, nc: true,  comp: true,  squelch: true  },
+        VOICE_NC:  { label: "VOICE NC",  hpf: 220, lpf: 5600, noise: 0,  gate: 11, nc: true,  comp: true,  squelch: false },
+        WIND:      { label: "WIND NC",   hpf: 360, lpf: 5000, noise: 0,  gate: 15, nc: true,  comp: true,  squelch: false }
       };
 
       function syncDspUi(rebuildTrack = false) {
         el.dspHpfRange.value = String(state.dspHpf);
         el.dspLpfRange.value = String(state.dspLpf);
+        el.dspNoiseRange.value = String(state.dspNoise);
         el.dspGateRange.value = String(state.dspGate);
         el.dspHpfVal.textContent = `${state.dspHpf} Hz`;
         el.dspLpfVal.textContent = `${state.dspLpf} Hz`;
+        el.dspNoiseVal.textContent = state.dspNoise > 0 ? `${state.dspNoise}%` : "OFF";
         el.dspGateVal.textContent = state.dspGate > 0 ? `${state.dspGate}%` : "OFF";
-        el.dspActiveBadge.textContent = state.dspPreset;
 
+        const presetMeta = DSP_PRESETS[state.dspPreset];
+        el.dspActiveBadge.textContent = (presetMeta ? presetMeta.label : state.dspPreset) + ` (${state.dspScope})`;
+
+        document.querySelectorAll("[data-dsp-scope]").forEach(btn => {
+          btn.classList.toggle("mini-btn-active", btn.getAttribute("data-dsp-scope") === state.dspScope);
+        });
         document.querySelectorAll("[data-dsp-preset]").forEach(btn => {
           btn.classList.toggle("mini-btn-amber", btn.getAttribute("data-dsp-preset") === state.dspPreset);
         });
+
+        el.btnToggleVoiceNc.setAttribute("aria-pressed", String(state.voiceNc));
+        el.btnToggleVoiceNc.textContent = `VOICE NC: ${state.voiceNc ? "ON" : "OFF"}`;
+        el.btnToggleVoiceNc.classList.toggle("mini-btn-active", state.voiceNc);
 
         el.btnToggleComp.setAttribute("aria-pressed", String(state.dspComp));
         el.btnToggleComp.textContent = `COMP: ${state.dspComp ? "ON" : "OFF"}`;
@@ -3512,13 +3723,22 @@
         el.btnToggleSquelch.classList.toggle("mini-btn-amber", state.squelchTail);
 
         state.radioFx = isDspGraphActive();
-        const needsGraph = isDspGraphActive();
-        if (rebuildTrack || Boolean(state.dspNodes) !== needsGraph) {
+        const wantTx = shouldApplyDspTo("TX");
+        if (rebuildTrack || Boolean(state.dspNodes) !== wantTx) {
           if (state.rawMicStream) syncOutgoingTrackToPeers();
-        } else {
-          updateDspLiveParams();
+        } else if (state.dspNodes) {
+          applyDspParamsToGraph(state.dspNodes, isLocallyTransmitting());
         }
+        rebuildAllRxPipelines();
       }
+
+      document.getElementById("dspScopeGrid").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-dsp-scope]");
+        if (!btn) return;
+        state.dspScope = btn.getAttribute("data-dsp-scope");
+        syncDspUi(true);
+        playRadioBeep(1180, 0.04);
+      });
 
       document.getElementById("dspPresetGrid").addEventListener("click", (e) => {
         const btn = e.target.closest("[data-dsp-preset]");
@@ -3529,23 +3749,39 @@
         state.dspPreset = key;
         state.dspHpf = cfg.hpf;
         state.dspLpf = cfg.lpf;
+        state.dspNoise = cfg.noise;
         state.dspGate = cfg.gate;
+        state.voiceNc = cfg.nc;
         state.dspComp = cfg.comp;
         state.squelchTail = cfg.squelch;
         syncDspUi(true);
-        playRadioBeep(key === "BYPASS" ? 900 : 1400, 0.05);
+        if (key === "DEFENCE") playKeyUpTone();
+        else playRadioBeep(key === "BYPASS" ? 900 : 1400, 0.05);
       });
 
       const onCustomDspSlider = () => {
-        state.dspPreset = "CUSTOM";
+        if (state.dspPreset === "BYPASS") state.dspPreset = "CUSTOM";
         state.dspHpf = Number(el.dspHpfRange.value) || 80;
         state.dspLpf = Number(el.dspLpfRange.value) || 8000;
+        state.dspNoise = Number(el.dspNoiseRange.value) || 0;
         state.dspGate = Number(el.dspGateRange.value) || 0;
         syncDspUi(false);
       };
       el.dspHpfRange.addEventListener("input", onCustomDspSlider);
       el.dspLpfRange.addEventListener("input", onCustomDspSlider);
+      el.dspNoiseRange.addEventListener("input", onCustomDspSlider);
       el.dspGateRange.addEventListener("input", onCustomDspSlider);
+
+      el.btnToggleVoiceNc.addEventListener("click", () => {
+        state.voiceNc = !state.voiceNc;
+        if (state.rawMicStream) {
+          state.rawMicStream.getAudioTracks().forEach(t => {
+            try { t.applyConstraints({ noiseSuppression: true, echoCancellation: true, autoGainControl: true }); } catch (_) {}
+          });
+        }
+        syncDspUi(false);
+        playRadioBeep(state.voiceNc ? 1420 : 880, 0.04);
+      });
 
       el.btnToggleComp.addEventListener("click", () => {
         state.dspComp = !state.dspComp;
@@ -3649,7 +3885,8 @@
         if (state.txMode !== "PTT" || state.forceMutedByHost) return;
         e.preventDefault();
         state.isPttPressed = true;
-        playRadioBeep(state.squelchTail ? 1550 : 1350, 0.04);
+        if (state.squelchTail || state.dspPreset !== "BYPASS") playKeyUpTone();
+        else playRadioBeep(1350, 0.04);
         applyMicrophoneGate();
         notifyMuteState();
       });
@@ -3990,12 +4227,16 @@
             let sum = 0;
             for (let i = 0; i < data.length; i++) sum += data[i];
             const rawPct = Math.min(100, Math.round(((sum / data.length) / 85) * 100));
-            const pct = isLocallyTransmitting() ? rawPct : 0;
+            const txLive = isLocallyTransmitting();
+            const pct = txLive ? rawPct : 0;
             el.localMeter.style.width = pct + "%";
-            if (rawPct > Math.max(18, state.dspGate)) state.lastLocalSpeechAt = Date.now();
-            if (state.dspNodes && state.audioCtx && state.dspGate > 0) {
-              const gateHold = (rawPct >= state.dspGate) || ((Date.now() - state.lastLocalSpeechAt) < 280);
-              state.dspNodes.gateGain.gain.setTargetAtTime(gateHold ? 1.0 : 0.0, state.audioCtx.currentTime, gateHold ? 0.015 : 0.06);
+            const effGate = Math.max(state.dspGate, state.voiceNc ? 9 : 0);
+            if (rawPct > Math.max(18, effGate)) state.lastLocalSpeechAt = Date.now();
+            if (state.dspNodes && state.audioCtx) {
+              const gateOpen = effGate <= 0 || (rawPct >= effGate) || ((Date.now() - state.lastLocalSpeechAt) < 280);
+              state.dspNodes.gateGain.gain.setTargetAtTime(gateOpen ? 1.0 : 0.03, state.audioCtx.currentTime, gateOpen ? 0.015 : 0.06);
+              const noiseTarget = (txLive && (gateOpen || state.txMode === "PTT")) ? (state.dspNoise / 100) * 0.28 : 0.0;
+              state.dspNodes.noiseGain.gain.setTargetAtTime(noiseTarget, state.audioCtx.currentTime, 0.03);
             }
             applyRemoteEchoDucking((Date.now() - state.lastLocalSpeechAt) < 350);
             requestAnimationFrame(tick);
@@ -4028,6 +4269,27 @@
                 for (let i = 0; i < entry.data.length; i++) sum += entry.data[i];
                 const pct = Math.min(100, Math.round(((sum / entry.data.length) / 85) * 100));
                 if (pct > maxPct) maxPct = pct;
+
+                const peer = state.peers.get(id);
+                if (peer && !peer.mutedByHost) {
+                  const nowTs = Date.now();
+                  const effGate = Math.max(state.dspGate, state.voiceNc ? 9 : 0);
+                  if (pct >= Math.max(8, effGate)) {
+                    peer.lastRxSpeechAt = nowTs;
+                    peer.rxCarrierActive = true;
+                  } else if (peer.rxCarrierActive && (nowTs - peer.lastRxSpeechAt) > 380) {
+                    peer.rxCarrierActive = false;
+                    if (state.squelchTail && (state.dspScope === "RX" || state.dspScope === "BOTH")) {
+                      playSquelchTail(true);
+                    }
+                  }
+                  if (peer.rxDspNodes && state.audioCtx) {
+                    const rxGateOpen = effGate <= 0 || pct >= effGate || (nowTs - peer.lastRxSpeechAt) < 340;
+                    peer.rxDspNodes.gateGain.gain.setTargetAtTime(rxGateOpen ? 1.0 : 0.02, state.audioCtx.currentTime, rxGateOpen ? 0.015 : 0.06);
+                    const rxNoiseTarget = rxGateOpen ? (state.dspNoise / 100) * 0.28 : 0.0;
+                    peer.rxDspNodes.noiseGain.gain.setTargetAtTime(rxNoiseTarget, state.audioCtx.currentTime, 0.03);
+                  }
+                }
               });
               el.remoteMeter.style.width = maxPct + "%";
               requestAnimationFrame(tick);
@@ -4083,8 +4345,10 @@
 
         state.peers.forEach(p => {
           if (p.iceRestartTimer) clearTimeout(p.iceRestartTimer);
+          if (p.rxDspNodes) { destroyDspGraph(p.rxDspNodes); p.rxDspNodes = null; }
           try { if (p.dc) p.dc.close(); } catch (_) {}
           try { p.pc.close(); } catch (_) {}
+          if (p.rawRxAudioEl) { p.rawRxAudioEl.srcObject = null; p.rawRxAudioEl.remove(); }
           if (p.audioEl) { p.audioEl.srcObject = null; p.audioEl.remove(); }
         });
         state.peers.clear();
