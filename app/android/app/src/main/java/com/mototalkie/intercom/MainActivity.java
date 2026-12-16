@@ -6,7 +6,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.webkit.WebSettings;
 
-import androidx.activity.EdgeToEdge;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
@@ -18,7 +17,6 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(LanRadioPlugin.class);
         super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
 
         // Allow local Wi-Fi/Hotspot ws:// LAN signaling fallback alongside Capacitor's built-in BridgeWebChromeClient
         if (getBridge() != null && getBridge().getWebView() != null) {

@@ -267,7 +267,7 @@ export function useMotoTalkieEngine() {
     localGranted: false,
     pushReady: false
   });
-  const [backgroundLanGuard, setBackgroundLanGuard] = useState<boolean>(true);
+  const [backgroundLanGuard, setBackgroundLanGuard] = useState<boolean>(false);
   const [channelScope, setChannelScope] = useState<ChannelScope>("public");
 
   const [confirmModal, setConfirmModal] = useState<{
@@ -1571,8 +1571,16 @@ export function useMotoTalkieEngine() {
 
   const connectLocalLanWebSocket = useCallback(() => {
     if (typeof window === "undefined") return;
-    if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return;
-    if (!isPrivateLanHost(window.location.hostname)) return;
+    let wsUrl = "";
+    if (detectPlatform() === "windows") {
+      // Connect to local server.js PWA relay on 127.0.0.1:8080 if running
+      wsUrl = "ws://127.0.0.1:8080";
+    } else {
+      if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return;
+      if (!isPrivateLanHost(window.location.hostname)) return;
+      const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      wsUrl = `${wsProto}//${window.location.host}`;
+    }
     if (
       lanWsRef.current &&
       (lanWsRef.current.readyState === WebSocket.OPEN ||
@@ -1581,8 +1589,7 @@ export function useMotoTalkieEngine() {
       return;
     }
     try {
-      const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const ws = new WebSocket(`${wsProto}//${window.location.host}`);
+      const ws = new WebSocket(wsUrl);
       lanWsRef.current = ws;
       ws.onopen = () => {
         if (lanWsRef.current !== ws) return;
@@ -2666,7 +2673,7 @@ export function useMotoTalkieEngine() {
     );
     lanBridgeRef.current = bridge;
 
-    if (backgroundLanGuard) {
+    if (detectPlatform() === "windows" || backgroundLanGuard) {
       bridge
         .start({
           mode: "STANDBY",
@@ -2674,7 +2681,12 @@ export function useMotoTalkieEngine() {
           peerId: peerIdRef.current,
           rideCode: ""
         })
-        .then((res) => setLanInfo({ active: true, lanIp: res.lanIp, wsPort: res.wsPort }))
+        .then((res) => {
+          setLanInfo({ active: true, lanIp: res.lanIp, wsPort: res.wsPort });
+          if (detectPlatform() === "windows") {
+            connectLocalLanWebSocket();
+          }
+        })
         .catch(() => {});
     }
 

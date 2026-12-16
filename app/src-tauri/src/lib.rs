@@ -1,10 +1,11 @@
 use base64::Engine as _;
 use serde::Serialize;
 use sha1::{Digest, Sha1};
+use socket2::{Domain, Protocol, Socket, Type};
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket};
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU16, Ordering},
     Arc, Mutex,
 };
 use std::thread;
@@ -12,11 +13,12 @@ use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_notification::NotificationExt;
 
 const UDP_PORT: u16 = 45821;
-const WS_PORT: u16 = 8080;
+const WS_PORT: u16 = 45822;
 const MULTICAST_ADDR: Ipv4Addr = Ipv4Addr::new(239, 255, 42, 99);
 
 struct LanRadioState {
     running: Arc<AtomicBool>,
+    ws_port: Arc<AtomicU16>,
     ws_clients: Arc<Mutex<Vec<TcpStream>>>,
 }
 
@@ -24,6 +26,7 @@ impl Default for LanRadioState {
     fn default() -> Self {
         Self {
             running: Arc::new(AtomicBool::new(false)),
+            ws_port: Arc::new(AtomicU16::new(WS_PORT)),
             ws_clients: Arc::new(Mutex::new(Vec::new())),
         }
     }
@@ -48,6 +51,15 @@ fn detect_lan_ipv4() -> String {
         }
     }
     String::new()
+}
+
+fn bind_reusable_udp_socket(port: u16) -> std::io::Result<UdpSocket> {
+    let socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
+    socket.set_reuse_address(true)?;
+    socket.set_broadcast(true)?;
+    let addr = SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port);
+    socket.bind(&addr.into())?;
+    Ok(socket.into())
 }
 
 fn send_ws_text_frame(stream: &mut TcpStream, text: &str) -> std::io::Result<()> {
@@ -97,8 +109,16 @@ fn handle_ws_connection(
     });
 
     let Some(ws_key) = key else {
+        let body = r#"{"app":"Moto Talkie","status":"ready","ws":true}"#;
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {}\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        let _ = stream.write_all(resp.as_bytes());
         return;
     };
+
     let mut hasher = Sha1::new();
     hasher.update(format!("{ws_key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes());
     let accept = base64::engine::general_purpose::STANDARD.encode(hasher.finalize());
@@ -155,7 +175,14 @@ fn handle_ws_connection(
                 *b ^= mask[i % 4];
             }
         }
-        if opcode == 0x1 {
+        if opcode == 0x9 {
+            let mut pong = Vec::with_capacity(payload.len().min(125) + 2);
+            pong.push(0x8A);
+            let p_len = payload.len().min(125);
+            pong.push(p_len as u8);
+            pong.extend_from_slice(&payload[..p_len]);
+            let _ = stream.write_all(&pong);
+        } else if opcode == 0x1 {
             if let Ok(text) = String::from_utf8(payload) {
                 let _ = app.emit("lan-packet", text.clone());
                 broadcast_to_ws(&clients, &text);
@@ -182,10 +209,9 @@ fn start_lan_radio(
         let running_udp = state.running.clone();
         let app_udp = app.clone();
         thread::spawn(move || {
-            if let Ok(sock) = UdpSocket::bind(SocketAddr::from(([0, 0, 0, 0], UDP_PORT))) {
-                let _ = sock.set_broadcast(true);
+            if let Ok(sock) = bind_reusable_udp_socket(UDP_PORT) {
                 let _ = sock.join_multicast_v4(&MULTICAST_ADDR, &Ipv4Addr::UNSPECIFIED);
-                let _ = sock.set_read_timeout(Some(std::time::Duration::from_millis(600)));
+                let _ = sock.set_read_timeout(Some(std::time::Duration::from_millis(500)));
                 let mut buf = [0u8; 65535];
                 while running_udp.load(Ordering::Relaxed) {
                     if let Ok((len, _src)) = sock.recv_from(&mut buf) {
@@ -200,8 +226,11 @@ fn start_lan_radio(
         let running_ws = state.running.clone();
         let clients_ws = state.ws_clients.clone();
         let app_ws = app.clone();
+        let ws_port_ref = state.ws_port.clone();
         thread::spawn(move || {
+            // Dedicated port 45822 so Windows exe never collides with server.js on port 8080
             if let Ok(listener) = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], WS_PORT))) {
+                ws_port_ref.store(WS_PORT, Ordering::SeqCst);
                 let _ = listener.set_nonblocking(true);
                 while running_ws.load(Ordering::Relaxed) {
                     match listener.accept() {
@@ -219,9 +248,12 @@ fn start_lan_radio(
         });
     }
 
+    // Give TCP bind a brief moment on first start so ws_port reflects actual bound port
+    thread::sleep(std::time::Duration::from_millis(30));
+
     Ok(LanStartResponse {
         lan_ip,
-        ws_port: WS_PORT,
+        ws_port: state.ws_port.load(Ordering::SeqCst),
     })
 }
 
@@ -236,6 +268,7 @@ fn send_lan_packet(state: State<'_, LanRadioState>, json: String) {
     if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
         let _ = sock.set_broadcast(true);
         let bytes = json.as_bytes();
+        let _ = sock.send_to(bytes, SocketAddr::from(([127, 0, 0, 1], UDP_PORT)));
         let _ = sock.send_to(bytes, SocketAddr::from(([255, 255, 255, 255], UDP_PORT)));
         let _ = sock.send_to(bytes, SocketAddr::new(MULTICAST_ADDR.into(), UDP_PORT));
         let ip_str = detect_lan_ipv4();

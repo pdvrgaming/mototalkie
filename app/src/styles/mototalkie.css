@@ -1461,3 +1461,22 @@ html[data-platform="desktop"] .app-shell {
     text-align: center;
   }
 }
+
+/* Android/iOS safe-area top & bottom padding so header never overlaps status bar */
+.app-shell {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Compact walkie-talkie sizing for 720p-768p laptops & Windows 420x700 window */
+@media (max-height: 750px) {
+  .top-bar { height: 38px; }
+  .radio-lcd { margin: 6px 10px 0; padding: 9px 12px; gap: 6px; }
+  .tel-code { font-size: 28px; }
+  .app-viewport { padding: 8px 10px; gap: 8px; }
+  .circle-actions-row { padding: 6px 0; gap: 12px; }
+  .circle-bezel-sm { width: 112px; height: 112px; padding: 8px; }
+  .ptt-stage { min-height: 162px; gap: 6px; }
+  .ptt-outer-ring { width: 164px; height: 164px; padding: 11px; }
+  .bottom-nav { padding: 2px 4px calc(2px + env(safe-area-inset-bottom)); }
+  .nav-btn { min-height: 44px; padding: 4px 2px; }
+}

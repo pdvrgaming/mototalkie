@@ -95,14 +95,22 @@ export async function lockPortraitOrientation(): Promise<void> {
 export async function enforceWalkieWindowSize(): Promise<void> {
   if (!isTauriDesktop()) return;
   try {
-    const { getCurrentWindow, LogicalSize } = await import("@tauri-apps/api/window");
+    const { getCurrentWindow, currentMonitor, LogicalSize } = await import("@tauri-apps/api/window");
     const win = getCurrentWindow();
     await win.setFullscreen(false);
-    await win.setResizable(false);
     await win.setMaximizable(false);
-    await win.setSize(new LogicalSize(440, 840));
+    let targetHeight = 700;
+    try {
+      const monitor = await currentMonitor();
+      if (monitor) {
+        const logicalWorkHeight = monitor.workArea.size.height / (monitor.scaleFactor || 1);
+        targetHeight = Math.min(700, Math.max(560, Math.floor(logicalWorkHeight - 52)));
+      }
+    } catch {}
+    await win.setSize(new LogicalSize(420, targetHeight));
+    await win.center();
   } catch {
-    // Tauri config also enforces exact 440x840 non-fullscreen window
+    // Tauri config also enforces compact walkie-talkie window
   }
 }
 

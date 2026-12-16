@@ -456,7 +456,8 @@ public class LanRadioService extends Service {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
 
-        NotificationChannel svc = new NotificationChannel(CHANNEL_SERVICE, "Moto Talkie Background Radio", NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel svc = new NotificationChannel(CHANNEL_SERVICE, "Moto Talkie Background Radio", NotificationManager.IMPORTANCE_MIN);
+        svc.setShowBadge(false);
         nm.createNotificationChannel(svc);
 
         AudioAttributes ringAttrs = new AudioAttributes.Builder()

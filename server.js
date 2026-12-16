@@ -96,7 +96,7 @@ function rememberMsgId(msg) {
 }
 
 function getLocalBroadcastTargets() {
-  const targets = new Set(["255.255.255.255", UDP_MULTICAST]);
+  const targets = new Set(["127.0.0.1", "255.255.255.255", UDP_MULTICAST]);
   const nets = os.networkInterfaces();
   for (const name of Object.keys(nets)) {
     for (const iface of nets[name] || []) {
