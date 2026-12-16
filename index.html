@@ -1,0 +1,3472 @@
+<!DOCTYPE html>
+<html lang="en" data-skin="tactical" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#14171c" id="metaThemeColor" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>BikeTalk — Tactical Radio Intercom</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+
+  <!-- Local offline-cached libraries (zero internet dependency) -->
+  <script src="./vendor/qrcode.min.js"></script>
+  <script src="./vendor/jsQR.min.js"></script>
+  <script src="./vendor/peerjs.min.js"></script>
+
+  <style>
+    /* =========================================================================
+       DESIGN SKINS: TACTICAL (Default), DAYLIGHT, CRIMSON (MotoGP), VOLT (Cyber)
+       ========================================================================= */
+    :root, html[data-skin="tactical"] {
+      --bg-page: #07090b;
+      --bg-app: #14171c;
+      --border-app: #262b33;
+      --bg-card: #1b2028;
+      --border-card: #2c333f;
+      --bg-input: #0b0e12;
+      --border-input: #313846;
+      --bg-btn-sec: #242a34;
+      --bg-btn-sec-hover: #2e3643;
+      --text-main: #f4f4f5;
+      --text-muted: #9ca3af;
+      --text-dim: #71717a;
+      --lcd-bg: #0c120e;
+      --lcd-border: #1e2d24;
+      --lcd-value: #34d399;
+      --lcd-label: #10b981;
+      --accent: #f59e0b;
+      --accent-ink: #090b0e;
+      --accent-text: #fbbf24;
+      --accent-2: #10b981;
+      --accent-2-ink: #04130d;
+      --accent-2-text: #34d399;
+      --danger: #dc2626;
+      --nav-bg: #101318;
+      --shadow-btn: 0 3px 0 rgba(0, 0, 0, 0.55);
+    }
+
+    html[data-skin="daylight"] {
+      --bg-page: #dde5ee;
+      --bg-app: #f8fafc;
+      --border-app: #cbd5e1;
+      --bg-card: #ffffff;
+      --border-card: #cbd5e1;
+      --bg-input: #f1f5f9;
+      --border-input: #94a3b8;
+      --bg-btn-sec: #e2e8f0;
+      --bg-btn-sec-hover: #cbd5e1;
+      --text-main: #0f172a;
+      --text-muted: #334155;
+      --text-dim: #475569;
+      --lcd-bg: #e7f6ec;
+      --lcd-border: #86efac;
+      --lcd-value: #064e3b;
+      --lcd-label: #047857;
+      --accent: #f59e0b;
+      --accent-ink: #0f172a;
+      --accent-text: #b45309;
+      --accent-2: #10b981;
+      --accent-2-ink: #042f2e;
+      --accent-2-text: #047857;
+      --danger: #dc2626;
+      --nav-bg: #ffffff;
+      --shadow-btn: 0 3px 0 #94a3b8;
+    }
+
+    html[data-skin="crimson"] {
+      --bg-page: #090708;
+      --bg-app: #141114;
+      --border-app: #2e2226;
+      --bg-card: #1d181c;
+      --border-card: #3a2a30;
+      --bg-input: #0c090b;
+      --border-input: #473239;
+      --bg-btn-sec: #282024;
+      --bg-btn-sec-hover: #352a2f;
+      --text-main: #fafafa;
+      --text-muted: #b4a5aa;
+      --text-dim: #8a787e;
+      --lcd-bg: #170d10;
+      --lcd-border: #4a1d24;
+      --lcd-value: #fb7185;
+      --lcd-label: #f43f5e;
+      --accent: #ef4444;
+      --accent-ink: #ffffff;
+      --accent-text: #f87171;
+      --accent-2: #f59e0b;
+      --accent-2-ink: #110904;
+      --accent-2-text: #fbbf24;
+      --danger: #b91c1c;
+      --nav-bg: #100d0f;
+      --shadow-btn: 0 3px 0 rgba(0, 0, 0, 0.65);
+    }
+
+    html[data-skin="volt"] {
+      --bg-page: #050a14;
+      --bg-app: #0d1526;
+      --border-app: #1e293b;
+      --bg-card: #131f38;
+      --border-card: #243554;
+      --bg-input: #080e1a;
+      --border-input: #2b3f63;
+      --bg-btn-sec: #1a2844;
+      --bg-btn-sec-hover: #24365b;
+      --text-main: #f0f9ff;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --lcd-bg: #071921;
+      --lcd-border: #155e75;
+      --lcd-value: #22d3ee;
+      --lcd-label: #06b6d4;
+      --accent: #06b6d4;
+      --accent-ink: #04151c;
+      --accent-text: #22d3ee;
+      --accent-2: #84cc16;
+      --accent-2-ink: #0a1403;
+      --accent-2-text: #a3e635;
+      --danger: #ef4444;
+      --nav-bg: #09101d;
+      --shadow-btn: 0 3px 0 rgba(0, 0, 0, 0.65);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg-page);
+      color: var(--text-main);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      overflow: hidden;
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mono {
+      font-family: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+    }
+
+    .hidden { display: none !important; }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    /* APP SHELL: Full-height mobile-native frame with zero wasted screen space */
+    .app-shell {
+      width: 100%;
+      max-width: 480px;
+      height: 100dvh;
+      max-height: 100dvh;
+      background: var(--bg-app);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    @media (min-width: 640px) {
+      .app-shell {
+        max-width: 500px;
+        height: min(860px, 94dvh);
+        border: 2px solid var(--border-app);
+        border-radius: 28px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      }
+    }
+
+    /* SLIM TOP HEADER (46px) */
+    .top-bar {
+      height: 46px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border-card);
+      gap: 8px;
+    }
+
+    .unit-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .hw-led {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: #52525b;
+      flex-shrink: 0;
+      transition: all 0.2s ease;
+    }
+
+    .unit-id-text {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .chip-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 9px;
+      min-height: 30px;
+      border-radius: 9px;
+      border: 1px solid var(--border-card);
+      background: var(--bg-card);
+      color: var(--text-main);
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    /* COMPACT TELEMETRY STRIP */
+    .telemetry-strip {
+      flex-shrink: 0;
+      margin: 8px 10px 0;
+      padding: 8px 12px;
+      border-radius: 14px;
+      background: var(--lcd-bg);
+      border: 1.5px solid var(--lcd-border);
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .tel-left {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.1;
+    }
+
+    .tel-role {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--accent-text);
+    }
+
+    .tel-code {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--lcd-value);
+    }
+
+    .tel-meters {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .meter-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .meter-tag {
+      font-size: 9px;
+      font-weight: 800;
+      color: var(--lcd-label);
+      width: 16px;
+      flex-shrink: 0;
+    }
+
+    .meter-track {
+      flex: 1;
+      height: 7px;
+      background: rgba(0, 0, 0, 0.3);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .meter-fill-tx {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 60ms linear;
+    }
+
+    .meter-fill-rx {
+      height: 100%;
+      width: 0%;
+      background: var(--accent-2);
+      transition: width 60ms linear;
+    }
+
+    .tel-right {
+      text-align: right;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+    }
+
+    .tel-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--lcd-value);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #52525b;
+    }
+
+    .tel-sub {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--lcd-label);
+    }
+
+    /* COMPACT BANNERS */
+    .banner {
+      margin: 6px 10px 0;
+      border-radius: 10px;
+      padding: 7px 10px;
+      border: 1px solid;
+      font-size: 11px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .banner-err { background: #450a0a; border-color: #b91c1c; color: #fecaca; }
+    .banner-ok { background: #022c22; border-color: #047857; color: #a7f3d0; }
+    html[data-skin="daylight"] .banner-err { background: #fee2e2; border-color: #ef4444; color: #7f1d1d; }
+    html[data-skin="daylight"] .banner-ok { background: #d1fae5; border-color: #10b981; color: #064e3b; }
+
+    .pwa-banner {
+      margin: 6px 10px 0;
+      border-radius: 10px;
+      padding: 7px 10px;
+      border: 1px solid var(--accent);
+      background: rgba(245, 158, 11, 0.12);
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 10px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    /* MAIN SCROLL-SAFE VIEWPORT */
+    .app-viewport {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .tab-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .row-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .row-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .field-input, .field-select, .field-textarea {
+      width: 100%;
+      border-radius: 12px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-input);
+      color: var(--text-main);
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      outline: none;
+    }
+    .field-input:focus, .field-select:focus, .field-textarea:focus { border-color: var(--accent); }
+
+    .code-input {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.25em;
+      text-align: center;
+      color: var(--accent-text);
+    }
+
+    .tactile-btn {
+      box-shadow: var(--shadow-btn);
+      touch-action: manipulation;
+      min-height: 44px;
+      border-radius: 14px;
+      border: 1px solid transparent;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.08s ease, filter 0.12s ease;
+    }
+    .tactile-btn:active, .tactile-btn.pressed {
+      transform: translateY(2px);
+      box-shadow: none;
+    }
+
+    .btn-amber { background: var(--accent); color: var(--accent-ink); }
+    .btn-emerald { background: var(--accent-2); color: var(--accent-2-ink); }
+    .btn-red { background: var(--danger); color: #ffffff; }
+    .btn-sec { background: var(--bg-btn-sec); border-color: var(--border-card); color: var(--text-main); }
+
+    .mini-btn {
+      padding: 5px 10px;
+      min-height: 30px;
+      border-radius: 8px;
+      border: 1px solid var(--border-card);
+      background: var(--bg-btn-sec);
+      color: var(--text-main);
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .mini-btn-active { background: var(--accent-2); color: var(--accent-2-ink); border-color: transparent; }
+    .mini-btn-amber { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+
+    /* STANDBY ACTION CARDS */
+    .role-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      min-height: 150px;
+    }
+
+    .role-key {
+      flex-direction: column;
+      border-radius: 18px;
+      font-size: 13px;
+      letter-spacing: 0.1em;
+      padding: 18px 10px;
+    }
+
+    /* ACTIVE RADIO SPEAK PAD (Maximized screen space!) */
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-card);
+      border-radius: 12px;
+      padding: 4px;
+      flex-shrink: 0;
+    }
+
+    .mode-tab {
+      border: none;
+      border-radius: 9px;
+      padding: 9px 6px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      background: transparent;
+      color: var(--text-dim);
+    }
+    .mode-tab-live { background: var(--accent-2); color: var(--accent-2-ink); }
+    .mode-tab-ptt { background: var(--accent); color: var(--accent-ink); }
+
+    .tx-primary {
+      width: 100%;
+      flex: 1;
+      min-height: 165px;
+      flex-direction: column;
+      border-radius: 20px;
+      padding: 16px;
+    }
+    .tx-muted-host { background: #450a0a; border: 2px solid #dc2626; color: #fecaca; }
+    .tx-ptt-idle { background: var(--bg-btn-sec); border: 2px solid var(--accent); color: var(--accent-text); }
+
+    /* ROSTER, QR, CHAT, SKINS */
+    .roster-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow-y: auto;
+    }
+
+    .roster-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 10px;
+      border-radius: 12px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-card);
+    }
+
+    .qr-box {
+      background: #ffffff;
+      padding: 10px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 148px;
+      min-height: 148px;
+    }
+    .qr-box img, .qr-box canvas { margin: 0 auto; border-radius: 6px; }
+
+    .scanner-video {
+      width: 100%;
+      max-height: 185px;
+      border-radius: 12px;
+      background: #000000;
+      object-fit: cover;
+      border: 1px solid var(--accent);
+    }
+
+    .quick-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .quick-card-btn {
+      padding: 10px 4px;
+      min-height: 38px;
+      border-radius: 10px;
+      border: 1px solid var(--border-card);
+      background: var(--bg-btn-sec);
+      color: var(--text-main);
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .chat-feed {
+      flex: 1;
+      min-height: 120px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-card);
+    }
+
+    .chat-msg {
+      font-size: 12px;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+
+    .skins-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .skin-card {
+      padding: 10px;
+      border-radius: 12px;
+      border: 2px solid var(--border-card);
+      background: var(--bg-input);
+      color: var(--text-main);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .skin-card.active { border-color: var(--accent); }
+
+    .skin-dots {
+      display: inline-flex;
+      gap: 3px;
+    }
+    .skin-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 99px;
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+
+    /* APP BOTTOM NAVIGATION BAR */
+    .bottom-nav {
+      flex-shrink: 0;
+      background: var(--nav-bg);
+      border-top: 1px solid var(--border-card);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
+      gap: 4px;
+    }
+
+    .nav-btn {
+      position: relative;
+      border: none;
+      background: transparent;
+      color: var(--text-dim);
+      border-radius: 12px;
+      padding: 6px 4px;
+      min-height: 48px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+    }
+    .nav-btn.active {
+      color: var(--accent-text);
+      background: rgba(255, 255, 255, 0.05);
+    }
+    html[data-skin="daylight"] .nav-btn.active {
+      background: rgba(15, 23, 42, 0.07);
+    }
+    .nav-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .nav-badge {
+      position: absolute;
+      top: 4px;
+      right: 16%;
+      background: var(--accent-2);
+      color: var(--accent-2-ink);
+      font-size: 9px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 99px;
+      line-height: 1.2;
+    }
+    .nav-badge.alert {
+      background: #ef4444;
+      color: #ffffff;
+    }
+
+    /* FLASHING WARNING OVERLAY */
+    .warn-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      background: rgba(127, 29, 29, 0.9);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 20px;
+      text-align: center;
+      animation: warnFlashBg 0.45s ease-in-out infinite alternate;
+      cursor: pointer;
+    }
+
+    @keyframes warnFlashBg {
+      0% { background: rgba(127, 29, 29, 0.88); }
+      100% { background: rgba(180, 83, 9, 0.9); }
+    }
+    @keyframes warnPulse {
+      0%, 100% { box-shadow: inset 0 0 0 3px #ef4444; }
+      50% { box-shadow: inset 0 0 0 3px #fbbf24; }
+    }
+    .warn-flash { animation: warnPulse 0.45s ease-in-out 5; }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+    .pulse { animation: pulseDot 1.1s ease-in-out infinite; }
+
+    :where(button, input, select, textarea, summary):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  </style>
+</head>
+<body>
+
+  <main id="chassisRoot" class="app-shell">
+    <h1 class="visually-hidden">BikeTalk Tactical Radio Intercom</h1>
+
+    <!-- FLASHING WARNING ICON OVERLAY -->
+    <div id="warnOverlay" role="alert" class="warn-overlay hidden" title="Tap to dismiss warning">
+      <svg class="pulse" width="84" height="84" viewBox="0 0 24 24" fill="none" stroke="#fef08a" stroke-width="2.2" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>
+      </svg>
+      <div class="mono" style="font-size:20px;font-weight:800;letter-spacing:0.14em;color:#ffffff;">WARNING FROM HOST</div>
+      <div class="mono" style="font-size:11px;font-weight:700;color:#fef08a;">TAP TO DISMISS</div>
+    </div>
+
+    <!-- SLIM TOP APP BAR -->
+    <header class="top-bar">
+      <div class="unit-badge">
+        <span id="hwLed" class="hw-led" aria-hidden="true"></span>
+        <span id="unitIdLabel" class="mono unit-id-text">BT-TAC UNIT</span>
+      </div>
+      <div class="top-actions">
+        <button type="button" id="btnCycleSkin" class="mono chip-btn" aria-label="Switch Design Skin">
+          <span id="skinChipLabel">TACTICAL</span>
+        </button>
+        <button type="button" id="btnToggleTheme" class="mono chip-btn" aria-label="Toggle Daylight or Night Mode">
+          <span id="themeIcon">☀</span>
+          <span id="themeLabel">DAY</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- PWA INSTALL BANNER -->
+    <div id="pwaInstallBanner" class="pwa-banner hidden" role="region" aria-label="Install App">
+      <span id="pwaBannerText" class="mono">INSTALL APP FOR OFFLINE RIDES</span>
+      <div class="row-wrap">
+        <button type="button" id="btnPwaInstall" class="mini-btn mini-btn-amber">INSTALL</button>
+        <button type="button" id="btnPwaDismiss" class="mini-btn" aria-label="Dismiss install banner">X</button>
+      </div>
+    </div>
+
+    <!-- INLINE ALERT BANNER -->
+    <div id="bannerBox" role="status" aria-live="polite" class="banner hidden">
+      <span id="bannerMessage" class="mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+      <button type="button" id="btnCloseBanner" class="mini-btn" aria-label="Dismiss alert">X</button>
+    </div>
+
+    <!-- SLIM TELEMETRY STRIP -->
+    <section aria-label="Radio Telemetry" class="telemetry-strip">
+      <div class="tel-left">
+        <span id="roleBadge" class="mono tel-role">STANDBY</span>
+        <span id="lcdMainCode" class="mono tel-code">----</span>
+      </div>
+
+      <div class="tel-meters">
+        <div class="meter-row">
+          <span class="mono meter-tag">TX</span>
+          <div class="meter-track"><div id="localMeter" class="meter-fill-tx"></div></div>
+        </div>
+        <div class="meter-row">
+          <span class="mono meter-tag">RX</span>
+          <div class="meter-track"><div id="remoteMeter" class="meter-fill-rx"></div></div>
+        </div>
+      </div>
+
+      <div class="tel-right">
+        <span class="tel-status">
+          <span id="statusDot" class="status-dot" aria-hidden="true"></span>
+          <span id="statusText" class="mono">READY</span>
+        </span>
+        <span class="mono tel-sub"><span id="statNodes">0</span> NODES • <span id="statRtt">--ms</span></span>
+      </div>
+    </section>
+
+    <!-- MAIN SCROLL-SAFE VIEWPORT -->
+    <div class="app-viewport">
+
+      <!-- TAB 1: RADIO (HOME / JOIN / ACTIVE SPEAK PAD) -->
+      <section id="tabRadio" class="tab-pane">
+
+        <!-- HOME (STANDBY) -->
+        <div id="screenHome" class="tab-pane">
+          <div class="card">
+            <div class="row-between">
+              <span class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);letter-spacing:0.1em;">CALLSIGN &amp; GEAR</span>
+              <span class="mono" style="font-size:10px;color:var(--text-dim);">
+                <span id="activeMicLabel">INT</span> / <span id="activeSpeakerLabel">BT</span>
+              </span>
+            </div>
+            <label for="callsignInput" class="visually-hidden">Unit Callsign</label>
+            <input id="callsignInput" type="text" maxlength="12" placeholder="CALLSIGN (E.G. RIDER-1)" class="mono field-input" style="color:var(--accent-text);text-transform:uppercase;" />
+          </div>
+
+          <div class="role-grid">
+            <button type="button" id="btnGoCreate" class="tactile-btn btn-amber role-key">
+              <svg width="32" height="32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z"/></svg>
+              <span class="mono">HOST TX</span>
+            </button>
+            <button type="button" id="btnGoJoin" class="tactile-btn btn-sec role-key">
+              <svg width="32" height="32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" style="color:var(--accent-2-text);" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
+              <span class="mono">SCAN RX</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- SCANNER & JOIN -->
+        <div id="screenJoin" class="tab-pane hidden">
+          <div class="card">
+            <div class="row-between">
+              <span class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);letter-spacing:0.1em;">NEARBY HOSTS</span>
+              <button type="button" id="btnScanRides" class="mini-btn mono" style="color:var(--accent-2-text);">SWEEP</button>
+            </div>
+            <div id="discoveredList" style="display:flex;flex-direction:column;gap:8px;min-height:48px;justify-content:center;">
+              <div class="mono" style="font-size:11px;color:var(--text-dim);text-align:center;">SEARCHING...</div>
+            </div>
+          </div>
+
+          <div class="card" style="flex-direction:row;align-items:center;">
+            <label for="joinCodeInput" class="visually-hidden">4-Digit Channel Code</label>
+            <input id="joinCodeInput" type="text" inputmode="numeric" maxlength="4" placeholder="CODE" class="mono field-input code-input" style="flex:1;" />
+            <button type="button" id="btnJoinByCode" class="tactile-btn btn-emerald mono" style="padding:10px 20px;font-size:12px;">LOCK</button>
+          </div>
+
+          <details id="offlineJoinDetails" class="card">
+            <summary class="mono" style="cursor:pointer;font-size:10px;font-weight:800;color:var(--accent-2-text);">
+              + OFFLINE QR PAIR (NO INTERNET)
+            </summary>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <button type="button" id="btnClientShowOfflineQr" class="mini-btn mono" style="padding:9px 6px;">1. SHOW MY QR</button>
+                <button type="button" id="btnClientScanHostQr" class="mini-btn mini-btn-active mono" style="padding:9px 6px;">2. SCAN HOST QR</button>
+              </div>
+              <div id="clientOfflineQrWrap" class="hidden" style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+                <div id="clientOfflineQrBox" class="qr-box"></div>
+                <span class="mono" style="font-size:10px;color:var(--text-muted);">HOST SCANS THIS QR, THEN YOU SCAN HOST QR</span>
+              </div>
+              <div id="clientScannerWrap" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+                <video id="clientScannerVideo" class="scanner-video" autoplay playsinline muted></video>
+                <button type="button" id="btnStopClientScan" class="mini-btn mono">STOP CAMERA</button>
+              </div>
+              <details>
+                <summary class="mono" style="cursor:pointer;font-size:10px;color:var(--text-dim);">MANUAL KEY FALLBACK (NO CAMERA)</summary>
+                <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                    <button type="button" id="btnCopyClientOffer" class="mini-btn mono">COPY MY KEY</button>
+                    <button type="button" id="btnClientAcceptManualAnswer" class="mini-btn mini-btn-active mono">LOCK KEY</button>
+                  </div>
+                  <textarea id="clientLocalOfferOutput" rows="2" readonly placeholder="MY KEY..." class="mono field-textarea" style="font-size:10px;"></textarea>
+                  <textarea id="clientRemoteAnswerInput" rows="2" placeholder="PASTE HOST KEY..." class="mono field-textarea" style="font-size:10px;"></textarea>
+                </div>
+              </details>
+            </div>
+          </details>
+
+          <button type="button" id="btnCancelJoin" class="tactile-btn btn-sec mono" style="width:100%;font-size:12px;letter-spacing:0.16em;">BACK</button>
+        </div>
+
+        <!-- ACTIVE SPEAK CONSOLE (Clean, zero-scroll, glove-friendly) -->
+        <div id="screenIntercom" class="tab-pane hidden">
+          <!-- Shortcut bar when Host has 0 riders yet -->
+          <div id="hostQuickPairPrompt" class="card hidden" style="padding:8px 12px;flex-direction:row;align-items:center;justify-content:space-between;">
+            <span class="mono" style="font-size:10px;font-weight:800;color:var(--accent-text);">ADD RIDERS: CH <strong id="quickHostCode">----</strong></span>
+            <button type="button" id="btnJumpToQr" class="mini-btn mini-btn-amber mono">OPEN QR / PAIR</button>
+          </div>
+
+          <!-- Individual Voice Target (visible when 1+ peers connected) -->
+          <div id="voiceTargetWrap" class="hidden">
+            <label for="voiceTargetSelect" class="visually-hidden">Voice Target</label>
+            <select id="voiceTargetSelect" class="mono field-select" style="padding:8px 10px;font-size:11px;">
+              <option value="ALL">VOICE: ALL (GROUP)</option>
+            </select>
+          </div>
+
+          <div class="mode-switch" role="group" aria-label="Transmit Mode">
+            <button type="button" id="btnModeContinuous" aria-pressed="true" class="mono mode-tab mode-tab-live">CONTINUOUS</button>
+            <button type="button" id="btnModePtt" aria-pressed="false" class="mono mode-tab">PTT HOLD</button>
+          </div>
+
+          <button type="button" id="btnPrimaryTx" class="tactile-btn btn-emerald tx-primary">
+            <svg id="micIconLive" aria-hidden="true" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>
+            <svg id="micIconMuted" aria-hidden="true" class="hidden" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.25 9.75L19.5 12m0 0l2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6l4.72-4.72a.75.75 0 011.28.531V19.94a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.506-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.395C2.806 8.757 3.63 8.25 4.51 8.25H6.75z"/></svg>
+            <span id="txMainLabel" class="mono" style="font-size:18px;letter-spacing:0.14em;">TX OPEN</span>
+            <span id="txSubLabel" class="mono" style="font-size:10px;opacity:0.8;letter-spacing:0.12em;">TAP TO MUTE</span>
+          </button>
+
+          <button type="button" id="btnDisconnect" class="tactile-btn btn-red mono" style="width:100%;font-size:12px;letter-spacing:0.18em;flex-shrink:0;">DROP LINK</button>
+        </div>
+      </section>
+
+      <!-- TAB 2: SQUAD (ROSTER + HOST QR / OFFLINE PAIR) -->
+      <section id="tabSquad" class="tab-pane hidden">
+        <!-- Host Share & QR Controls -->
+        <div id="activeHostShareBar" class="card hidden" style="padding:10px 12px;">
+          <div class="row-between">
+            <span class="mono" style="font-size:11px;font-weight:800;color:var(--text-muted);">CHANNEL <strong id="activeHostCodeText" style="color:var(--accent-text);">----</strong></span>
+            <div class="row-wrap">
+              <button type="button" id="btnCopyJoinLink" class="mini-btn mono" style="color:var(--accent-2-text);">COPY LINK</button>
+              <button type="button" id="btnToggleActiveQr" aria-expanded="false" aria-controls="activeQrDrawer" class="mini-btn mono" style="color:var(--accent-text);">SHOW QR</button>
+            </div>
+          </div>
+
+          <div id="activeQrDrawer" class="hidden" style="display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:8px;border-top:1px solid var(--border-card);">
+            <div id="hostQrBox" class="qr-box"></div>
+            <details id="offlineHostDetails" style="width:100%;border-top:1px solid var(--border-card);padding-top:8px;">
+              <summary class="mono" style="cursor:pointer;font-size:10px;font-weight:800;color:var(--accent-text);">
+                + OFFLINE QR PAIR (NO INTERNET)
+              </summary>
+              <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+                <button type="button" id="btnHostScanRiderQr" class="mini-btn mini-btn-amber mono" style="padding:9px;">1. SCAN RIDER QR</button>
+                <div id="hostScannerWrap" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+                  <video id="hostScannerVideo" class="scanner-video" autoplay playsinline muted></video>
+                  <button type="button" id="btnStopHostScan" class="mini-btn mono">STOP CAMERA</button>
+                </div>
+                <div id="hostAnswerQrWrap" class="hidden" style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+                  <div id="hostAnswerQrBox" class="qr-box"></div>
+                  <span class="mono" style="font-size:10px;color:var(--accent-2-text);">RIDER: SCAN THIS ANSWER QR</span>
+                </div>
+                <details>
+                  <summary class="mono" style="cursor:pointer;font-size:10px;color:var(--text-dim);">MANUAL KEY FALLBACK (NO CAMERA)</summary>
+                  <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">
+                    <textarea id="hostRemoteOfferInput" rows="2" placeholder="PASTE RIDER KEY..." class="mono field-textarea" style="font-size:10px;"></textarea>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                      <button type="button" id="btnHostProcessManualOffer" class="mini-btn mini-btn-amber mono">GEN KEY</button>
+                      <button type="button" id="btnCopyHostAnswer" class="mini-btn mono">COPY KEY</button>
+                    </div>
+                    <textarea id="hostLocalAnswerOutput" rows="2" readonly placeholder="HOST KEY..." class="mono field-textarea" style="font-size:10px;"></textarea>
+                  </div>
+                </details>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div id="rosterCard" class="card" style="flex:1;min-height:0;">
+          <div class="row-between">
+            <span id="rosterCountBadge" class="mono" style="font-size:11px;font-weight:800;color:var(--accent-2-text);">SQUAD • 1 ONLINE</span>
+          </div>
+          <div id="connectedUsersList" class="roster-list" style="flex:1;"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: CHAT (QUICK CARDS + GROUP / DM) -->
+      <section id="tabChat" class="tab-pane hidden">
+        <div class="card" style="flex:1;min-height:0;">
+          <div class="row-between">
+            <span class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);">QUICK CARDS &amp; CHAT</span>
+            <label for="chatTargetSelect" class="visually-hidden">Chat Recipient</label>
+            <select id="chatTargetSelect" class="mono field-select" style="width:auto;padding:5px 10px;font-size:10px;">
+              <option value="ALL">TO: GROUP (ALL)</option>
+            </select>
+          </div>
+
+          <div class="quick-cards-grid" id="quickCardsGrid">
+            <button type="button" class="quick-card-btn mono" data-card="PULL OVER">PULL OVER</button>
+            <button type="button" class="quick-card-btn mono" data-card="FUEL LOW">FUEL LOW</button>
+            <button type="button" class="quick-card-btn mono" data-card="HAZARD AHEAD">HAZARD</button>
+            <button type="button" class="quick-card-btn mono" data-card="WAIT UP">WAIT UP</button>
+            <button type="button" class="quick-card-btn mono" data-card="SLOW DOWN">SLOW DOWN</button>
+            <button type="button" class="quick-card-btn mono" data-card="ALL GOOD">ALL GOOD</button>
+          </div>
+
+          <div id="chatMessages" class="chat-feed mono">
+            <div data-empty="1" style="font-size:10px;color:var(--text-dim);text-align:center;">NO MESSAGES YET</div>
+          </div>
+
+          <div style="display:flex;gap:6px;flex-shrink:0;">
+            <label for="chatInput" class="visually-hidden">Type chat message</label>
+            <input id="chatInput" type="text" maxlength="160" placeholder="MESSAGE..." class="mono field-input" style="padding:9px 10px;" />
+            <button type="button" id="btnSendChat" class="tactile-btn btn-emerald mono" style="padding:0 16px;font-size:11px;min-height:38px;">SEND</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: SETUP (AUDIO HARDWARE + DSP + SKINS) -->
+      <section id="tabSetup" class="tab-pane hidden">
+        <div class="card">
+          <div class="row-between">
+            <span class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);letter-spacing:0.1em;">AUDIO DEVICES</span>
+            <button type="button" id="btnRefreshDevices" class="mini-btn mono" style="color:var(--accent-text);">SCAN HW</button>
+          </div>
+          <label for="micSelect" class="visually-hidden">Microphone Input</label>
+          <select id="micSelect" class="mono field-select">
+            <option value="">MIC: DEFAULT</option>
+          </select>
+          <div id="speakerSelectWrap">
+            <label for="speakerSelect" class="visually-hidden">Speaker Output</label>
+            <select id="speakerSelect" class="mono field-select">
+              <option value="">OUT: DEFAULT</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <span class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);letter-spacing:0.1em;">DSP &amp; ECHO CONTROL</span>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button type="button" id="btnToggleEchoGuard" aria-pressed="true" class="mini-btn mini-btn-active mono" style="padding:10px;">ECHO GUARD: ON</button>
+            <button type="button" id="btnToggleRadioFx" aria-pressed="false" class="mini-btn mono" style="padding:10px;">RADIO FX: OFF</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <span class="mono" style="font-size:10px;font-weight:800;color:var(--text-muted);letter-spacing:0.1em;">DESIGN SKINS</span>
+          <div class="skins-grid" id="skinsGrid">
+            <button type="button" class="skin-card mono" data-skin-pick="tactical">
+              <span>TACTICAL</span>
+              <span class="skin-dots"><span class="skin-dot" style="background:#14171c"></span><span class="skin-dot" style="background:#f59e0b"></span><span class="skin-dot" style="background:#10b981"></span></span>
+            </button>
+            <button type="button" class="skin-card mono" data-skin-pick="daylight">
+              <span>DAYLIGHT</span>
+              <span class="skin-dots"><span class="skin-dot" style="background:#f8fafc"></span><span class="skin-dot" style="background:#0f172a"></span><span class="skin-dot" style="background:#10b981"></span></span>
+            </button>
+            <button type="button" class="skin-card mono" data-skin-pick="crimson">
+              <span>CRIMSON</span>
+              <span class="skin-dots"><span class="skin-dot" style="background:#141114"></span><span class="skin-dot" style="background:#ef4444"></span><span class="skin-dot" style="background:#f59e0b"></span></span>
+            </button>
+            <button type="button" class="skin-card mono" data-skin-pick="volt">
+              <span>CYBER VOLT</span>
+              <span class="skin-dots"><span class="skin-dot" style="background:#0d1526"></span><span class="skin-dot" style="background:#06b6d4"></span><span class="skin-dot" style="background:#84cc16"></span></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- APP-LIKE BOTTOM NAVIGATION BAR -->
+    <nav id="appBottomBar" class="bottom-nav" aria-label="App Navigation">
+      <button type="button" class="nav-btn active mono" data-tab="RADIO" id="navBtnRadio">
+        <svg width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>
+        <span>RADIO</span>
+      </button>
+
+      <button type="button" class="nav-btn mono" data-tab="SQUAD" id="navBtnSquad" disabled>
+        <span id="navSquadBadge" class="nav-badge hidden">1</span>
+        <svg width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z"/></svg>
+        <span>SQUAD</span>
+      </button>
+
+      <button type="button" class="nav-btn mono" data-tab="CHAT" id="navBtnChat" disabled>
+        <span id="navChatBadge" class="nav-badge alert hidden">0</span>
+        <svg width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 01.865-.501 48.172 48.172 0 003.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z"/></svg>
+        <span>CHAT</span>
+      </button>
+
+      <button type="button" class="nav-btn mono" data-tab="SETUP" id="navBtnSetup">
+        <svg width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75"/></svg>
+        <span>AUDIO</span>
+      </button>
+    </nav>
+
+    <div id="remoteAudioBin" class="hidden"></div>
+  </main>
+
+  <script>
+    (() => {
+      // =========================================================================
+      // 1. NON-EXPIRING ICE & STATE CONFIGURATION
+      // =========================================================================
+      const RTC_CONFIG_LOCAL_AND_STUN = {
+        iceServers: [
+          { urls: "stun:stun.l.google.com:19302" },
+          { urls: "stun:stun1.l.google.com:19302" },
+          { urls: "stun:stun.cloudflare.com:3478" }
+        ],
+        iceCandidatePoolSize: 4,
+        bundlePolicy: "max-bundle",
+        rtcpMuxPolicy: "require"
+      };
+
+      const RTC_CONFIG_OFFLINE_ONLY = {
+        iceServers: [],
+        bundlePolicy: "max-bundle",
+        rtcpMuxPolicy: "require"
+      };
+
+      const SKINS = ["tactical", "daylight", "crimson", "volt"];
+      const SKIN_META = {
+        tactical: { label: "TACTICAL", themeColor: "#14171c" },
+        daylight: { label: "DAYLIGHT", themeColor: "#f8fafc" },
+        crimson:  { label: "CRIMSON",  themeColor: "#141114" },
+        volt:     { label: "VOLT",     themeColor: "#0d1526" }
+      };
+
+      const defaultTag = "UNIT-" + Math.floor(10 + Math.random() * 89);
+
+      function freshPeerId() {
+        return "BT-" + Math.random().toString(36).slice(2, 7).toUpperCase() + "-" + Date.now().toString(36).slice(-3).toUpperCase();
+      }
+
+      const state = {
+        role: "NONE", // "HOST" | "CLIENT" | "NONE"
+        activeTab: "RADIO",
+        skin: "tactical",
+        lastDarkSkin: "tactical",
+        rideCode: "",
+        peerId: freshPeerId(),
+        hostLogicalId: null,
+        callsign: defaultTag,
+        txMode: "CONTINUOUS",
+        isMuted: false,
+        forceMutedByHost: false,
+        isPttPressed: false,
+        echoGuard: true,
+        radioFx: false,
+        voiceTarget: "ALL",
+        qrOpen: false,
+        unreadChats: 0,
+        rawMicStream: null,
+        localStream: null,
+        dspNodes: null,
+        localMeterSource: null,
+        audioCtx: null,
+        wakeLock: null,
+        lastLocalSpeechAt: 0,
+        statsTimer: null,
+        beaconTimer: null,
+        keepaliveTimer: null,
+        reconnectTimer: null,
+        clientReconnectTimer: null,
+        lanWs: null,
+        pendingLanJoin: null,
+        msgSeq: 0,
+        offlineSeq: 0,
+        seenMsgIds: new Set(),
+        discoveredRides: new Map(),
+        peers: new Map(),
+        rosterSnapshot: [],
+        rxAnalysers: new Map(),
+        rxMeterRunning: false,
+        peerBroker: null,
+        dataConns: new Map(),
+        activeCameraStream: null,
+        activeCameraLoop: null,
+        deferredInstallPrompt: null,
+        warnOverlayTimer: null,
+        pendingUpdateReload: false
+      };
+
+      const el = {
+        chassisRoot: document.getElementById("chassisRoot"),
+        warnOverlay: document.getElementById("warnOverlay"),
+        hwLed: document.getElementById("hwLed"),
+        unitIdLabel: document.getElementById("unitIdLabel"),
+        btnCycleSkin: document.getElementById("btnCycleSkin"),
+        skinChipLabel: document.getElementById("skinChipLabel"),
+        btnToggleTheme: document.getElementById("btnToggleTheme"),
+        themeIcon: document.getElementById("themeIcon"),
+        themeLabel: document.getElementById("themeLabel"),
+        metaThemeColor: document.getElementById("metaThemeColor"),
+        pwaInstallBanner: document.getElementById("pwaInstallBanner"),
+        pwaBannerText: document.getElementById("pwaBannerText"),
+        btnPwaInstall: document.getElementById("btnPwaInstall"),
+        btnPwaDismiss: document.getElementById("btnPwaDismiss"),
+        roleBadge: document.getElementById("roleBadge"),
+        lcdMainCode: document.getElementById("lcdMainCode"),
+        hostQrBox: document.getElementById("hostQrBox"),
+        activeHostShareBar: document.getElementById("activeHostShareBar"),
+        activeHostCodeText: document.getElementById("activeHostCodeText"),
+        quickHostCode: document.getElementById("quickHostCode"),
+        hostQuickPairPrompt: document.getElementById("hostQuickPairPrompt"),
+        activeQrDrawer: document.getElementById("activeQrDrawer"),
+        btnToggleActiveQr: document.getElementById("btnToggleActiveQr"),
+        btnCopyJoinLink: document.getElementById("btnCopyJoinLink"),
+        bannerBox: document.getElementById("bannerBox"),
+        bannerMessage: document.getElementById("bannerMessage"),
+        tabRadio: document.getElementById("tabRadio"),
+        tabSquad: document.getElementById("tabSquad"),
+        tabChat: document.getElementById("tabChat"),
+        tabSetup: document.getElementById("tabSetup"),
+        navBtnRadio: document.getElementById("navBtnRadio"),
+        navBtnSquad: document.getElementById("navBtnSquad"),
+        navBtnChat: document.getElementById("navBtnChat"),
+        navBtnSetup: document.getElementById("navBtnSetup"),
+        navSquadBadge: document.getElementById("navSquadBadge"),
+        navChatBadge: document.getElementById("navChatBadge"),
+        screenHome: document.getElementById("screenHome"),
+        screenJoin: document.getElementById("screenJoin"),
+        screenIntercom: document.getElementById("screenIntercom"),
+        rosterCountBadge: document.getElementById("rosterCountBadge"),
+        connectedUsersList: document.getElementById("connectedUsersList"),
+        callsignInput: document.getElementById("callsignInput"),
+        micSelect: document.getElementById("micSelect"),
+        speakerSelect: document.getElementById("speakerSelect"),
+        speakerSelectWrap: document.getElementById("speakerSelectWrap"),
+        discoveredList: document.getElementById("discoveredList"),
+        joinCodeInput: document.getElementById("joinCodeInput"),
+        statusDot: document.getElementById("statusDot"),
+        statusText: document.getElementById("statusText"),
+        statNodes: document.getElementById("statNodes"),
+        statRtt: document.getElementById("statRtt"),
+        localMeter: document.getElementById("localMeter"),
+        remoteMeter: document.getElementById("remoteMeter"),
+        activeMicLabel: document.getElementById("activeMicLabel"),
+        activeSpeakerLabel: document.getElementById("activeSpeakerLabel"),
+        voiceTargetWrap: document.getElementById("voiceTargetWrap"),
+        voiceTargetSelect: document.getElementById("voiceTargetSelect"),
+        btnToggleEchoGuard: document.getElementById("btnToggleEchoGuard"),
+        btnToggleRadioFx: document.getElementById("btnToggleRadioFx"),
+        chatTargetSelect: document.getElementById("chatTargetSelect"),
+        chatMessages: document.getElementById("chatMessages"),
+        chatInput: document.getElementById("chatInput"),
+        btnModeContinuous: document.getElementById("btnModeContinuous"),
+        btnModePtt: document.getElementById("btnModePtt"),
+        btnPrimaryTx: document.getElementById("btnPrimaryTx"),
+        btnDisconnect: document.getElementById("btnDisconnect"),
+        txMainLabel: document.getElementById("txMainLabel"),
+        txSubLabel: document.getElementById("txSubLabel"),
+        micIconLive: document.getElementById("micIconLive"),
+        micIconMuted: document.getElementById("micIconMuted"),
+        remoteAudioBin: document.getElementById("remoteAudioBin"),
+        clientOfflineQrWrap: document.getElementById("clientOfflineQrWrap"),
+        clientOfflineQrBox: document.getElementById("clientOfflineQrBox"),
+        clientScannerWrap: document.getElementById("clientScannerWrap"),
+        clientScannerVideo: document.getElementById("clientScannerVideo"),
+        hostScannerWrap: document.getElementById("hostScannerWrap"),
+        hostScannerVideo: document.getElementById("hostScannerVideo"),
+        hostAnswerQrWrap: document.getElementById("hostAnswerQrWrap"),
+        hostAnswerQrBox: document.getElementById("hostAnswerQrBox"),
+        hostRemoteOfferInput: document.getElementById("hostRemoteOfferInput"),
+        hostLocalAnswerOutput: document.getElementById("hostLocalAnswerOutput"),
+        clientLocalOfferOutput: document.getElementById("clientLocalOfferOutput"),
+        clientRemoteAnswerInput: document.getElementById("clientRemoteAnswerInput")
+      };
+
+      // =========================================================================
+      // 2. SKINS, DAY/NIGHT MODE, BOTTOM TAB BAR & PWA LIFECYCLE
+      // =========================================================================
+      function applySkin(skinName) {
+        const clean = SKINS.includes(skinName) ? skinName : "tactical";
+        state.skin = clean;
+        if (clean !== "daylight") state.lastDarkSkin = clean;
+
+        document.documentElement.setAttribute("data-skin", clean);
+        const isLight = (clean === "daylight");
+        el.themeIcon.textContent = isLight ? "☾" : "☀";
+        el.themeLabel.textContent = isLight ? "NIGHT" : "DAY";
+        el.skinChipLabel.textContent = SKIN_META[clean].label;
+        if (el.metaThemeColor) {
+          el.metaThemeColor.setAttribute("content", SKIN_META[clean].themeColor);
+        }
+
+        document.querySelectorAll("[data-skin-pick]").forEach(btn => {
+          btn.classList.toggle("active", btn.getAttribute("data-skin-pick") === clean);
+        });
+
+        try {
+          localStorage.setItem("biketalk_skin", clean);
+          localStorage.setItem("biketalk_dark_skin", state.lastDarkSkin);
+        } catch (_) {}
+      }
+
+      try {
+        const savedDark = localStorage.getItem("biketalk_dark_skin");
+        if (savedDark && savedDark !== "daylight" && SKINS.includes(savedDark)) state.lastDarkSkin = savedDark;
+        applySkin(localStorage.getItem("biketalk_skin") || "tactical");
+      } catch (_) {
+        applySkin("tactical");
+      }
+
+      el.btnToggleTheme.addEventListener("click", () => {
+        applySkin(state.skin === "daylight" ? state.lastDarkSkin : "daylight");
+      });
+
+      el.btnCycleSkin.addEventListener("click", () => {
+        const nextIdx = (SKINS.indexOf(state.skin) + 1) % SKINS.length;
+        applySkin(SKINS[nextIdx]);
+      });
+
+      document.getElementById("skinsGrid").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-skin-pick]");
+        if (btn) applySkin(btn.getAttribute("data-skin-pick"));
+      });
+
+      function setAppTab(tabName) {
+        state.activeTab = tabName;
+        el.tabRadio.classList.toggle("hidden", tabName !== "RADIO");
+        el.tabSquad.classList.toggle("hidden", tabName !== "SQUAD");
+        el.tabChat.classList.toggle("hidden", tabName !== "CHAT");
+        el.tabSetup.classList.toggle("hidden", tabName !== "SETUP");
+
+        [el.navBtnRadio, el.navBtnSquad, el.navBtnChat, el.navBtnSetup].forEach(btn => {
+          btn.classList.toggle("active", btn.getAttribute("data-tab") === tabName);
+        });
+
+        if (tabName === "CHAT") {
+          state.unreadChats = 0;
+          el.navChatBadge.classList.add("hidden");
+          el.navChatBadge.textContent = "0";
+        }
+      }
+
+      document.getElementById("appBottomBar").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-tab]");
+        if (!btn || btn.disabled) return;
+        setAppTab(btn.getAttribute("data-tab"));
+      });
+
+      document.getElementById("btnJumpToQr").addEventListener("click", () => {
+        setAppTab("SQUAD");
+        setQrDrawerOpen(true);
+      });
+
+      // PWA Install Prompt Banner
+      const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        state.deferredInstallPrompt = e;
+        if (!isStandalone) {
+          el.pwaBannerText.textContent = "INSTALL APP FOR OFFLINE RIDES";
+          el.btnPwaInstall.classList.remove("hidden");
+          el.pwaInstallBanner.classList.remove("hidden");
+        }
+      });
+
+      if (isIos && !isStandalone) {
+        el.pwaBannerText.textContent = "TAP SHARE > ADD TO HOME SCREEN (OFFLINE PWA)";
+        el.btnPwaInstall.classList.add("hidden");
+        el.pwaInstallBanner.classList.remove("hidden");
+      }
+
+      el.btnPwaInstall.addEventListener("click", async () => {
+        if (!state.deferredInstallPrompt) return;
+        state.deferredInstallPrompt.prompt();
+        await state.deferredInstallPrompt.userChoice;
+        state.deferredInstallPrompt = null;
+        el.pwaInstallBanner.classList.add("hidden");
+      });
+
+      el.btnPwaDismiss.addEventListener("click", () => el.pwaInstallBanner.classList.add("hidden"));
+
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("./sw.js").then((reg) => reg.update().catch(() => {})).catch(() => {});
+        let refreshing = false;
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (refreshing) return;
+          if (state.role === "NONE") {
+            refreshing = true;
+            window.location.reload();
+          } else {
+            state.pendingUpdateReload = true;
+            showBanner("NEW UPDATE CACHED — RELOAD AFTER RIDE", false);
+          }
+        });
+      }
+
+      // =========================================================================
+      // 3. CALLSIGN, BANNERS, SCREENS & QR DRAWER
+      // =========================================================================
+      el.callsignInput.value = defaultTag;
+      el.unitIdLabel.textContent = defaultTag;
+
+      function getCleanCallsign() {
+        const raw = (el.callsignInput.value || "").trim().toUpperCase().replace(/[^A-Z0-9\-_ ]/g, "");
+        state.callsign = raw || defaultTag;
+        el.unitIdLabel.textContent = state.callsign;
+        return state.callsign;
+      }
+
+      el.callsignInput.addEventListener("input", getCleanCallsign);
+
+      function showBanner(message, isError = true) {
+        el.bannerMessage.textContent = message.toUpperCase();
+        el.bannerBox.className = isError ? "banner banner-err" : "banner banner-ok";
+      }
+
+      function hideBanner() { el.bannerBox.classList.add("hidden"); }
+      document.getElementById("btnCloseBanner").addEventListener("click", hideBanner);
+
+      function showScreen(screenName) {
+        hideBanner();
+        el.screenHome.classList.toggle("hidden", screenName !== "HOME");
+        el.screenJoin.classList.toggle("hidden", screenName !== "JOIN");
+        el.screenIntercom.classList.toggle("hidden", screenName !== "INTERCOM");
+
+        const activeIntercom = (screenName === "INTERCOM");
+        el.navBtnSquad.disabled = !activeIntercom;
+        el.navBtnChat.disabled = !activeIntercom;
+        el.navSquadBadge.classList.toggle("hidden", !activeIntercom);
+        if (!activeIntercom && (state.activeTab === "SQUAD" || state.activeTab === "CHAT")) {
+          setAppTab("RADIO");
+        }
+      }
+
+      function setQrDrawerOpen(open) {
+        state.qrOpen = Boolean(open);
+        el.activeQrDrawer.classList.toggle("hidden", !state.qrOpen);
+        el.btnToggleActiveQr.textContent = state.qrOpen ? "HIDE QR" : "SHOW QR";
+        el.btnToggleActiveQr.setAttribute("aria-expanded", String(state.qrOpen));
+      }
+
+      async function copyStringSafely(text, label) {
+        if (!text) return showBanner(`NO ${label} DATA`, true);
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+            return showBanner(`${label} COPIED`, false);
+          }
+        } catch (_) {}
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          document.execCommand("copy");
+          ta.remove();
+          showBanner(`${label} COPIED`, false);
+        } catch (_) {
+          showBanner("COPY FAILED", true);
+        }
+      }
+
+      // =========================================================================
+      // 4. WAKE LOCK, AUDIO UNLOCK, WARNING OVERLAY & RADIO BEEP/SQUELCH
+      // =========================================================================
+      async function requestWakeLock() {
+        try {
+          if ("wakeLock" in navigator && !state.wakeLock && state.role !== "NONE") {
+            state.wakeLock = await navigator.wakeLock.request("screen");
+            state.wakeLock.addEventListener("release", () => { state.wakeLock = null; });
+          }
+        } catch (_) {}
+      }
+
+      function releaseWakeLock() {
+        if (state.wakeLock) {
+          try { state.wakeLock.release(); } catch (_) {}
+          state.wakeLock = null;
+        }
+      }
+
+      function ensureAudioContextUnlocked() {
+        try {
+          if (!state.audioCtx) state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (state.audioCtx.state === "suspended") state.audioCtx.resume();
+        } catch (_) {}
+      }
+
+      function playRadioBeep(freq = 1200, duration = 0.06) {
+        try {
+          ensureAudioContextUnlocked();
+          if (!state.audioCtx) return;
+          const osc = state.audioCtx.createOscillator();
+          const gain = state.audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, state.audioCtx.currentTime);
+          gain.gain.setValueAtTime(0.06, state.audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, state.audioCtx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(state.audioCtx.destination);
+          osc.start();
+          osc.stop(state.audioCtx.currentTime + duration);
+        } catch (_) {}
+      }
+
+      function playSquelchTail() {
+        try {
+          ensureAudioContextUnlocked();
+          if (!state.audioCtx) return;
+          const ctx = state.audioCtx;
+          const len = Math.floor(ctx.sampleRate * 0.09);
+          const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          const bp = ctx.createBiquadFilter();
+          bp.type = "bandpass";
+          bp.frequency.value = 1800;
+          bp.Q.value = 1.4;
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.08, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.09);
+          src.connect(bp);
+          bp.connect(gain);
+          gain.connect(ctx.destination);
+          src.start();
+          setTimeout(() => playRadioBeep(1150, 0.055), 75);
+        } catch (_) {}
+      }
+
+      function playWarningSiren() {
+        playRadioBeep(880, 0.12);
+        setTimeout(() => playRadioBeep(1320, 0.14), 140);
+        setTimeout(() => playRadioBeep(880, 0.12), 300);
+        el.chassisRoot.classList.remove("warn-flash");
+        void el.chassisRoot.offsetWidth;
+        el.chassisRoot.classList.add("warn-flash");
+
+        el.warnOverlay.classList.remove("hidden");
+        if (state.warnOverlayTimer) clearTimeout(state.warnOverlayTimer);
+        state.warnOverlayTimer = setTimeout(() => el.warnOverlay.classList.add("hidden"), 3200);
+      }
+
+      el.warnOverlay.addEventListener("click", () => {
+        el.warnOverlay.classList.add("hidden");
+        if (state.warnOverlayTimer) clearTimeout(state.warnOverlayTimer);
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && state.role !== "NONE") {
+          requestWakeLock();
+          ensureAudioContextUnlocked();
+          if (state.peerBroker && state.peerBroker.disconnected && !state.peerBroker.destroyed) {
+            try { state.peerBroker.reconnect(); } catch (_) {}
+          }
+          connectLocalLanWebSocket();
+        }
+      });
+
+      // =========================================================================
+      // 5. QR CODE GENERATOR & CAMERA QR SCANNER
+      // =========================================================================
+      function buildJoinUrl(code) {
+        const joinUrl = new URL(window.location.href);
+        joinUrl.searchParams.set("join", code);
+        return joinUrl.toString();
+      }
+
+      function renderQrInto(container, text, size = 148, lowEC = false) {
+        container.innerHTML = "";
+        if (typeof QRCode !== "undefined") {
+          try {
+            new QRCode(container, {
+              text,
+              width: size,
+              height: size,
+              colorDark: "#090b0e",
+              colorLight: "#ffffff",
+              correctLevel: lowEC ? QRCode.CorrectLevel.L : QRCode.CorrectLevel.M
+            });
+            return true;
+          } catch (_) {}
+        }
+        const fallback = document.createElement("div");
+        fallback.className = "mono";
+        fallback.style.cssText = "color:#090b0e;font-weight:800;font-size:12px;padding:12px;text-align:center;";
+        fallback.textContent = "USE MANUAL KEY";
+        container.appendChild(fallback);
+        return false;
+      }
+
+      function stopCameraScanner() {
+        if (state.activeCameraLoop) { cancelAnimationFrame(state.activeCameraLoop); state.activeCameraLoop = null; }
+        if (state.activeCameraStream) {
+          state.activeCameraStream.getTracks().forEach(t => t.stop());
+          state.activeCameraStream = null;
+        }
+        el.clientScannerWrap.classList.add("hidden");
+        el.hostScannerWrap.classList.add("hidden");
+      }
+
+      async function startCameraQrScan(videoEl, wrapEl, onDecoded) {
+        stopCameraScanner();
+        if (!navigator.mediaDevices?.getUserMedia) {
+          return showBanner("CAMERA NEEDS HTTPS — USE KEY FALLBACK", true);
+        }
+        try {
+          const camStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "environment" } },
+            audio: false
+          });
+          state.activeCameraStream = camStream;
+          videoEl.srcObject = camStream;
+          wrapEl.classList.remove("hidden");
+          await videoEl.play();
+
+          const detector = ("BarcodeDetector" in window) ? new BarcodeDetector({ formats: ["qr_code"] }) : null;
+          const canvas = document.createElement("canvas");
+          const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+          const scanFrame = async () => {
+            if (!state.activeCameraStream) return;
+            if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+              try {
+                if (detector) {
+                  const codes = await detector.detect(videoEl);
+                  if (codes?.length && codes[0].rawValue) {
+                    stopCameraScanner();
+                    onDecoded(codes[0].rawValue);
+                    return;
+                  }
+                } else if (typeof jsQR !== "undefined") {
+                  canvas.width = videoEl.videoWidth;
+                  canvas.height = videoEl.videoHeight;
+                  ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+                  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                  const code = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
+                  if (code?.data) {
+                    stopCameraScanner();
+                    onDecoded(code.data);
+                    return;
+                  }
+                }
+              } catch (_) {}
+            }
+            state.activeCameraLoop = requestAnimationFrame(scanFrame);
+          };
+          state.activeCameraLoop = requestAnimationFrame(scanFrame);
+        } catch (_) {
+          stopCameraScanner();
+          showBanner("CAMERA DENIED — USE KEY FALLBACK", true);
+        }
+      }
+
+      // =========================================================================
+      // 6. HYBRID SIGNALING BUS (LAN WebSocket + BroadcastChannel + PeerJS + DataChannel)
+      // =========================================================================
+      const CHANNEL_NAME = "biketalk_local_lan_bus_v3";
+      const bc = ("BroadcastChannel" in window) ? new BroadcastChannel(CHANNEL_NAME) : null;
+
+      function hostBrokerIdForCode(code) { return `biketalk-v3-host-${code}`; }
+
+      function isPrivateLanHost(hostname) {
+        if (!hostname) return false;
+        if (hostname === "localhost" || hostname === "127.0.0.1" || hostname.endsWith(".local")) return true;
+        if (/^10\./.test(hostname) || /^192\.168\./.test(hostname)) return true;
+        if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname)) return true;
+        return false;
+      }
+
+      function connectLocalLanWebSocket() {
+        if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return;
+        if (!isPrivateLanHost(window.location.hostname)) return;
+        if (state.lanWs && (state.lanWs.readyState === WebSocket.OPEN || state.lanWs.readyState === WebSocket.CONNECTING)) return;
+
+        try {
+          const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+          const ws = new WebSocket(`${wsProto}//${window.location.host}`);
+          state.lanWs = ws;
+
+          ws.onopen = () => {
+            if (state.lanWs !== ws) return;
+            if (state.role === "HOST" && state.rideCode) {
+              sendSignal({ type: "HOST_BEACON", rideCode: state.rideCode });
+            } else if (state.role === "CLIENT" && state.pendingLanJoin && state.peers.size === 0) {
+              sendSignal(state.pendingLanJoin);
+            }
+          };
+          ws.onmessage = (ev) => { try { handleIncomingSignal(JSON.parse(ev.data)); } catch (_) {} };
+          ws.onclose = () => { if (state.lanWs === ws) state.lanWs = null; };
+          ws.onerror = () => { try { ws.close(); } catch (_) {} };
+        } catch (_) {}
+      }
+
+      function destroyPeerBroker() {
+        if (state.reconnectTimer) { clearTimeout(state.reconnectTimer); state.reconnectTimer = null; }
+        if (state.clientReconnectTimer) { clearTimeout(state.clientReconnectTimer); state.clientReconnectTimer = null; }
+        if (state.keepaliveTimer) { clearInterval(state.keepaliveTimer); state.keepaliveTimer = null; }
+        state.dataConns.forEach(conn => { try { conn.close(); } catch (_) {} });
+        state.dataConns.clear();
+        if (state.peerBroker) {
+          try { state.peerBroker.destroy(); } catch (_) {}
+          state.peerBroker = null;
+        }
+      }
+
+      function startSignalingKeepalive() {
+        if (state.keepaliveTimer) clearInterval(state.keepaliveTimer);
+        state.keepaliveTimer = setInterval(() => {
+          if (state.role === "NONE") return;
+          if (state.peerBroker && state.peerBroker.disconnected && !state.peerBroker.destroyed) {
+            try { state.peerBroker.reconnect(); } catch (_) {}
+          }
+          if (!state.lanWs) connectLocalLanWebSocket();
+
+          const now = Date.now();
+          state.dataConns.forEach((conn) => {
+            if (conn && conn.open) {
+              try { conn.send({ type: "SIG_PING", from: state.peerId, rideCode: state.rideCode, ts: now }); } catch (_) {}
+            }
+          });
+
+          if (state.role === "HOST") {
+            let evicted = false;
+            state.peers.forEach((peer, peerId) => {
+              if (peer.isManualOffline) return;
+              const ice = peer.pc.iceConnectionState;
+              const conn = state.dataConns.get(peerId);
+              const dcOpen = Boolean(peer.dc && peer.dc.readyState === "open");
+              const sigOpen = Boolean((conn && conn.open) || (state.lanWs && state.lanWs.readyState === WebSocket.OPEN) || dcOpen);
+              if ((ice === "failed" || ice === "closed" || (!peer.connected && !sigOpen)) && (now - peer.lastSeen > 12000)) {
+                removePeerSession(peerId);
+                evicted = true;
+              }
+            });
+            if (evicted) broadcastRosterSync();
+          }
+        }, 6000);
+      }
+
+      function initHostPeerBroker(rideCode, attempt = 0) {
+        destroyPeerBroker();
+        startSignalingKeepalive();
+        connectLocalLanWebSocket();
+
+        if (typeof Peer === "undefined" || !navigator.onLine) return;
+
+        try {
+          const broker = new Peer(hostBrokerIdForCode(rideCode), { debug: 0, config: RTC_CONFIG_LOCAL_AND_STUN });
+          state.peerBroker = broker;
+
+          broker.on("connection", (conn) => {
+            let mappedPeerId = conn.peer;
+            state.dataConns.set(conn.peer, conn);
+            conn.on("open", () => { state.dataConns.set(mappedPeerId, conn); });
+            conn.on("data", (data) => {
+              if (data && data.from) {
+                mappedPeerId = data.from;
+                state.dataConns.set(data.from, conn);
+                const s = state.peers.get(data.from);
+                if (s) s.lastSeen = Date.now();
+              }
+              handleIncomingSignal(data);
+            });
+            const gone = () => {
+              if (state.dataConns.get(mappedPeerId) === conn) state.dataConns.delete(mappedPeerId);
+              if (state.dataConns.get(conn.peer) === conn) state.dataConns.delete(conn.peer);
+            };
+            conn.on("close", gone);
+            conn.on("error", gone);
+          });
+
+          broker.on("disconnected", () => {
+            if (state.role !== "HOST" || state.peerBroker !== broker) return;
+            if (state.reconnectTimer) clearTimeout(state.reconnectTimer);
+            state.reconnectTimer = setTimeout(() => {
+              if (state.role === "HOST" && state.peerBroker === broker && !broker.destroyed && navigator.onLine) {
+                try { broker.reconnect(); } catch (_) {}
+              }
+            }, 2000);
+          });
+
+          broker.on("error", (err) => {
+            if (state.role !== "HOST") return;
+            if (err && err.type === "unavailable-id" && state.peers.size === 0 && attempt < 4) {
+              const newCode = String(Math.floor(1000 + Math.random() * 9000));
+              state.rideCode = newCode;
+              el.lcdMainCode.textContent = newCode;
+              el.activeHostCodeText.textContent = newCode;
+              el.quickHostCode.textContent = newCode;
+              renderQrInto(el.hostQrBox, buildJoinUrl(newCode), 144);
+              initHostPeerBroker(newCode, attempt + 1);
+            }
+          });
+        } catch (_) {}
+      }
+
+      function waitForLanWsReady(timeoutMs = 600) {
+        return new Promise((resolve) => {
+          const ws = state.lanWs;
+          if (!ws) return resolve(false);
+          if (ws.readyState === WebSocket.OPEN) return resolve(true);
+          if (ws.readyState !== WebSocket.CONNECTING) return resolve(false);
+          let done = false;
+          const finish = (ok) => {
+            if (done) return;
+            done = true;
+            ws.removeEventListener("open", onOpen);
+            ws.removeEventListener("close", onFail);
+            ws.removeEventListener("error", onFail);
+            resolve(ok);
+          };
+          const onOpen = () => finish(true);
+          const onFail = () => finish(false);
+          ws.addEventListener("open", onOpen);
+          ws.addEventListener("close", onFail);
+          ws.addEventListener("error", onFail);
+          setTimeout(() => finish(ws.readyState === WebSocket.OPEN), timeoutMs);
+        });
+      }
+
+      function connectClientToHostBroker(rideCode, timeoutMs = 6000) {
+        return new Promise(async (resolve) => {
+          destroyPeerBroker();
+          startSignalingKeepalive();
+          connectLocalLanWebSocket();
+
+          const lanReady = await waitForLanWsReady(600);
+          let settled = false;
+          const finish = (ok) => { if (!settled) { settled = true; resolve(ok); } };
+          if (lanReady) finish(true);
+          if (typeof Peer === "undefined" || !navigator.onLine) return finish(lanReady);
+
+          try {
+            const broker = new Peer(state.peerId, { debug: 0, config: RTC_CONFIG_LOCAL_AND_STUN });
+            state.peerBroker = broker;
+            const hostBrokerId = hostBrokerIdForCode(rideCode);
+
+            const attachHostConn = () => {
+              if (state.role !== "CLIENT" || broker.destroyed) return finish(lanReady);
+              const conn = broker.connect(hostBrokerId, { reliable: true });
+              conn.on("open", () => {
+                state.dataConns.set(hostBrokerId, conn);
+                if (state.hostLogicalId) state.dataConns.set(state.hostLogicalId, conn);
+                if (state.role === "CLIENT" && state.rideCode === rideCode && state.peers.size === 0) {
+                  sendSignal({ type: "JOIN_REQUEST", to: state.hostLogicalId || hostBrokerId, rideCode });
+                }
+                finish(true);
+              });
+              conn.on("data", (data) => {
+                if (data && data.from) {
+                  if (!state.hostLogicalId && data.type === "OFFER" && data.from !== state.peerId) {
+                    state.hostLogicalId = data.from;
+                    state.dataConns.set(data.from, conn);
+                  }
+                  const p = state.peers.get(data.from);
+                  if (p) p.lastSeen = Date.now();
+                }
+                handleIncomingSignal(data);
+              });
+              conn.on("close", () => {
+                state.dataConns.delete(hostBrokerId);
+                if (state.role === "CLIENT" && state.rideCode === rideCode) {
+                  if (state.clientReconnectTimer) clearTimeout(state.clientReconnectTimer);
+                  state.clientReconnectTimer = setTimeout(() => {
+                    if (state.role === "CLIENT" && state.rideCode === rideCode && !broker.destroyed && navigator.onLine) {
+                      if (broker.disconnected) { try { broker.reconnect(); } catch (_) {} }
+                      else attachHostConn();
+                    }
+                  }, 2500);
+                }
+              });
+              conn.on("error", () => finish(lanReady));
+            };
+
+            broker.on("open", attachHostConn);
+            broker.on("disconnected", () => {
+              if (state.role !== "CLIENT" || state.peerBroker !== broker) return;
+              if (state.reconnectTimer) clearTimeout(state.reconnectTimer);
+              state.reconnectTimer = setTimeout(() => {
+                if (state.role === "CLIENT" && state.peerBroker === broker && !broker.destroyed && navigator.onLine) {
+                  try { broker.reconnect(); } catch (_) {}
+                }
+              }, 2000);
+            });
+            broker.on("error", () => finish(lanReady));
+            setTimeout(() => finish(lanReady), timeoutMs);
+          } catch (_) {
+            finish(lanReady);
+          }
+        });
+      }
+
+      function sendSignal(packet) {
+        const envelope = {
+          ...packet,
+          from: state.peerId,
+          callsign: getCleanCallsign(),
+          msgId: packet.msgId || `${state.peerId}-${++state.msgSeq}`,
+          ts: packet.ts || Date.now()
+        };
+
+        let sentDirectDc = false;
+        if (envelope.to && state.peers.has(envelope.to)) {
+          const targetPeer = state.peers.get(envelope.to);
+          if (targetPeer.dc && targetPeer.dc.readyState === "open") {
+            try { targetPeer.dc.send(JSON.stringify(envelope)); sentDirectDc = true; } catch (_) {}
+          }
+        }
+        if (!sentDirectDc && state.role === "CLIENT") {
+          const hostPeer = state.peers.get(state.hostLogicalId) || state.peers.get("OFFLINE-HOST");
+          if (hostPeer && hostPeer.dc && hostPeer.dc.readyState === "open") {
+            try { hostPeer.dc.send(JSON.stringify(envelope)); } catch (_) {}
+          }
+        }
+
+        if (state.lanWs && state.lanWs.readyState === WebSocket.OPEN) {
+          try { state.lanWs.send(JSON.stringify(envelope)); } catch (_) {}
+        }
+
+        if (envelope.to && state.dataConns.has(envelope.to)) {
+          const directConn = state.dataConns.get(envelope.to);
+          if (directConn && directConn.open) {
+            try { directConn.send(envelope); } catch (_) {}
+          }
+        } else if (state.role === "CLIENT") {
+          const hostConn = state.dataConns.get(hostBrokerIdForCode(state.rideCode)) || state.dataConns.values().next().value;
+          if (hostConn && hostConn.open) {
+            try { hostConn.send(envelope); } catch (_) {}
+          }
+        } else if (!envelope.to || envelope.to === "ALL") {
+          state.dataConns.forEach(conn => {
+            if (conn && conn.open) { try { conn.send(envelope); } catch (_) {} }
+          });
+        }
+
+        if (bc) { try { bc.postMessage(envelope); } catch (_) {} }
+        try { localStorage.setItem(CHANNEL_NAME, JSON.stringify(envelope)); } catch (_) {}
+      }
+
+      if (bc) bc.onmessage = (ev) => handleIncomingSignal(ev.data);
+      window.addEventListener("storage", (ev) => {
+        if (ev.key === CHANNEL_NAME && ev.newValue) {
+          try { handleIncomingSignal(JSON.parse(ev.newValue)); } catch (_) {}
+        }
+      });
+      window.addEventListener("online", () => {
+        if (state.role === "HOST") initHostPeerBroker(state.rideCode);
+      });
+
+      // =========================================================================
+      // 7. AUDIO HARDWARE, ECHO GUARD & RADIO DSP EFFECTS
+      // =========================================================================
+      async function refreshAudioDevices(requestPermissionFirst = false) {
+        try {
+          if (requestPermissionFirst && navigator.mediaDevices?.getUserMedia) {
+            const temp = await navigator.mediaDevices.getUserMedia({ audio: true });
+            temp.getTracks().forEach(t => t.stop());
+          }
+          if (!navigator.mediaDevices?.enumerateDevices) return;
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const prevMic = el.micSelect.value;
+          const prevSpk = el.speakerSelect.value;
+
+          el.micSelect.innerHTML = "";
+          el.speakerSelect.innerHTML = "";
+
+          const inputs = devices.filter(d => d.kind === "audioinput");
+          const outputs = devices.filter(d => d.kind === "audiooutput");
+
+          if (inputs.length === 0) {
+            const opt = document.createElement("option");
+            opt.value = "";
+            opt.textContent = "MIC: DEFAULT";
+            el.micSelect.appendChild(opt);
+          } else {
+            inputs.forEach((d, idx) => {
+              const opt = document.createElement("option");
+              opt.value = d.deviceId;
+              opt.textContent = "MIC: " + (d.label || `CH-${idx + 1}`).toUpperCase();
+              el.micSelect.appendChild(opt);
+            });
+          }
+
+          if (outputs.length > 0 && typeof document.createElement("audio").setSinkId === "function") {
+            el.speakerSelectWrap.classList.remove("hidden");
+            outputs.forEach((d, idx) => {
+              const opt = document.createElement("option");
+              opt.value = d.deviceId;
+              opt.textContent = "OUT: " + (d.label || `SPK-${idx + 1}`).toUpperCase();
+              el.speakerSelect.appendChild(opt);
+            });
+          } else {
+            el.speakerSelectWrap.classList.add("hidden");
+          }
+
+          if (prevMic) el.micSelect.value = prevMic;
+          if (prevSpk) el.speakerSelect.value = prevSpk;
+        } catch (_) {
+          showBanner("HW SCAN ERR", true);
+        }
+      }
+
+      async function applyOutputRoutingToElement(audioEl) {
+        const sinkId = el.speakerSelect.value;
+        const selectedOption = el.speakerSelect.options[el.speakerSelect.selectedIndex];
+        const rawLabel = selectedOption ? selectedOption.textContent.replace("OUT: ", "") : "BT";
+        el.activeSpeakerLabel.textContent = rawLabel.slice(0, 10);
+
+        if (sinkId && typeof audioEl.setSinkId === "function") {
+          try { await audioEl.setSinkId(sinkId); } catch (_) {}
+        }
+      }
+
+      el.speakerSelect.addEventListener("change", () => {
+        state.peers.forEach(peer => { if (peer.audioEl) applyOutputRoutingToElement(peer.audioEl); });
+      });
+
+      function buildOutgoingStream() {
+        cleanupDspNodes();
+        if (!state.rawMicStream) return null;
+        if (!state.radioFx) {
+          state.localStream = state.rawMicStream;
+          return state.localStream;
+        }
+        try {
+          ensureAudioContextUnlocked();
+          const ctx = state.audioCtx;
+          const src = ctx.createMediaStreamSource(state.rawMicStream);
+          const hp = ctx.createBiquadFilter();
+          hp.type = "highpass";
+          hp.frequency.value = 350;
+          const lp = ctx.createBiquadFilter();
+          lp.type = "lowpass";
+          lp.frequency.value = 2800;
+          const shaper = ctx.createWaveShaper();
+          const curve = new Float32Array(256);
+          for (let i = 0; i < 256; i++) {
+            const x = (i * 2) / 256 - 1;
+            curve[i] = ((3 + 12) * x * 20 * (Math.PI / 180)) / (Math.PI + 12 * Math.abs(x));
+          }
+          shaper.curve = curve;
+          const comp = ctx.createDynamicsCompressor();
+          comp.threshold.value = -24;
+          comp.ratio.value = 8;
+          const dest = ctx.createMediaStreamDestination();
+          src.connect(hp);
+          hp.connect(lp);
+          lp.connect(shaper);
+          shaper.connect(comp);
+          comp.connect(dest);
+          state.dspNodes = { src, hp, lp, shaper, comp, dest };
+          state.localStream = dest.stream;
+          return state.localStream;
+        } catch (_) {
+          state.localStream = state.rawMicStream;
+          return state.localStream;
+        }
+      }
+
+      function cleanupDspNodes() {
+        if (state.dspNodes) {
+          try { state.dspNodes.src.disconnect(); } catch (_) {}
+          state.dspNodes = null;
+        }
+      }
+
+      function syncOutgoingTrackToPeers() {
+        const stream = buildOutgoingStream();
+        const activeTrack = stream ? stream.getAudioTracks()[0] : null;
+        const transmitting = isLocallyTransmitting();
+        if (state.rawMicStream) state.rawMicStream.getAudioTracks().forEach(t => { t.enabled = transmitting; });
+        if (state.localStream) state.localStream.getAudioTracks().forEach(t => { t.enabled = transmitting; });
+        state.peers.forEach((peer, peerId) => {
+          const sender = peer.pc.getSenders().find(s => !s.track || s.track.kind === "audio");
+          if (!sender) return;
+          const allowedForTarget = (state.voiceTarget === "ALL" || state.voiceTarget === peerId);
+          sender.replaceTrack(allowedForTarget && activeTrack ? activeTrack : null).catch(() => {});
+        });
+      }
+
+      el.micSelect.addEventListener("change", async () => {
+        if (state.role !== "NONE" && state.rawMicStream) {
+          try {
+            await captureLocalMicrophone();
+            syncOutgoingTrackToPeers();
+          } catch (_) {
+            showBanner("MIC SWITCH FAILED", true);
+          }
+        }
+      });
+
+      navigator.mediaDevices?.addEventListener?.("devicechange", () => refreshAudioDevices(false));
+
+      // =========================================================================
+      // 8. WEBRTC AUDIO CAPTURE, ECHO GUARD & MULTI-PEER MESH ENGINE
+      // =========================================================================
+      function tuneSdpForOpusVoice(sdp) {
+        const lines = sdp.split("\r\n");
+        let opusPt = null;
+        let mAudioIdx = -1;
+        for (let i = 0; i < lines.length; i++) {
+          if (lines[i].startsWith("m=audio ")) mAudioIdx = i;
+          if (lines[i].startsWith("a=rtpmap:") && lines[i].toLowerCase().includes("opus/48000")) {
+            opusPt = lines[i].slice(9).split(" ")[0];
+          }
+        }
+        if (!opusPt) return sdp;
+        if (mAudioIdx !== -1) {
+          const parts = lines[mAudioIdx].split(" ");
+          lines[mAudioIdx] = [...parts.slice(0, 3), opusPt, ...parts.slice(3).filter(p => p !== opusPt)].join(" ");
+        }
+        const fmtpPrefix = `a=fmtp:${opusPt} `;
+        const idx = lines.findIndex(l => l.startsWith(fmtpPrefix));
+        const tunedParams = "minptime=10;useinbandfec=1;usedtx=0;maxaveragebitrate=32000";
+        if (idx !== -1) lines[idx] = `${fmtpPrefix}${tunedParams}`;
+        else {
+          const rtpIdx = lines.findIndex(l => l.startsWith(`a=rtpmap:${opusPt} `));
+          if (rtpIdx !== -1) lines.splice(rtpIdx + 1, 0, `${fmtpPrefix}${tunedParams}`);
+        }
+        return lines.join("\r\n");
+      }
+
+      function compactSdpForQr(sdp) {
+        const lines = sdp.split("\r\n");
+        let opusPt = null;
+        for (const l of lines) {
+          if (l.startsWith("a=rtpmap:") && l.toLowerCase().includes("opus/48000")) {
+            opusPt = l.slice(9).split(" ")[0];
+            break;
+          }
+        }
+        if (!opusPt) return sdp;
+        const out = [];
+        for (const l of lines) {
+          if (l.startsWith("m=audio ")) {
+            const p = l.split(" ");
+            out.push([p[0], p[1], p[2], opusPt].join(" "));
+            continue;
+          }
+          if (l.startsWith("a=rtpmap:") || l.startsWith("a=fmtp:") || l.startsWith("a=rtcp-fb:")) {
+            if (l.split(":")[1].split(" ")[0] !== opusPt) continue;
+          }
+          out.push(l);
+        }
+        return out.join("\r\n");
+      }
+
+      function isLocallyTransmitting() {
+        const localAllowed = state.txMode === "CONTINUOUS" ? !state.isMuted : state.isPttPressed;
+        return localAllowed && !state.forceMutedByHost;
+      }
+
+      function applyRemoteEchoDucking(isLocalSpeakingNow) {
+        const duckVol = !state.echoGuard
+          ? 1.0
+          : (state.txMode === "PTT" && state.isPttPressed)
+            ? 0.12
+            : (isLocalSpeakingNow && isLocallyTransmitting())
+              ? 0.22
+              : 1.0;
+
+        state.peers.forEach(peer => {
+          if (peer.audioEl && !peer.mutedByHost) peer.audioEl.volume = duckVol;
+        });
+      }
+
+      function applyMicrophoneGate() {
+        const shouldTransmit = isLocallyTransmitting();
+        if (state.rawMicStream) state.rawMicStream.getAudioTracks().forEach(t => { t.enabled = shouldTransmit; });
+        if (state.localStream) state.localStream.getAudioTracks().forEach(t => { t.enabled = shouldTransmit; });
+        applyRemoteEchoDucking(state.txMode === "PTT" && state.isPttPressed);
+        updateTxButtonUi(shouldTransmit);
+        renderConnectedRoster();
+      }
+
+      async function captureLocalMicrophone() {
+        ensureAudioContextUnlocked();
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error("HTTPS REQUIRED FOR MIC");
+        if (state.rawMicStream) state.rawMicStream.getTracks().forEach(t => t.stop());
+        const selectedMicId = el.micSelect.value;
+        state.rawMicStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            deviceId: selectedMicId ? { exact: selectedMicId } : undefined,
+            echoCancellation: { ideal: true },
+            noiseSuppression: { ideal: true },
+            autoGainControl: { ideal: true },
+            channelCount: { ideal: 1 }
+          },
+          video: false
+        });
+        buildOutgoingStream();
+        await refreshAudioDevices(false);
+        const trackLabel = state.rawMicStream.getAudioTracks()[0]?.label || "BT-MIC";
+        el.activeMicLabel.textContent = trackLabel.toUpperCase().slice(0, 10);
+        applyMicrophoneGate();
+        startLocalAudioMeter(state.rawMicStream);
+      }
+
+      function attachDataChannel(session, dc) {
+        session.dc = dc;
+        dc.onopen = () => {
+          if (state.role === "HOST") {
+            sendSignal({
+              type: "ROSTER_SYNC",
+              to: session.peerId,
+              rideCode: state.rideCode || "OFFLINE",
+              roster: buildRosterSnapshot()
+            });
+          }
+        };
+        dc.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg && msg.type && msg.type !== "CHAT_MSG") handleIncomingSignal(msg);
+            else handlePeerDataPacket(msg, session.peerId);
+          } catch (_) {}
+        };
+      }
+
+      function getOrCreatePeerSession(remotePeerId, remoteCallsign, remoteRole, options = {}) {
+        if (state.peers.has(remotePeerId)) {
+          const existing = state.peers.get(remotePeerId);
+          if (remoteCallsign) existing.callsign = remoteCallsign;
+          if (remoteRole) existing.role = remoteRole;
+          existing.lastSeen = Date.now();
+          return existing;
+        }
+
+        const rtcConfig = options.offlineOnly ? RTC_CONFIG_OFFLINE_ONLY : RTC_CONFIG_LOCAL_AND_STUN;
+        const pc = new RTCPeerConnection(rtcConfig);
+
+        if (state.localStream) {
+          const track = state.localStream.getAudioTracks()[0];
+          if (track) {
+            const sender = pc.addTrack(track, state.localStream);
+            if (state.voiceTarget !== "ALL" && state.voiceTarget !== remotePeerId) {
+              sender.replaceTrack(null).catch(() => {});
+            }
+          }
+        }
+
+        const audioEl = document.createElement("audio");
+        audioEl.autoplay = true;
+        audioEl.playsInline = true;
+        audioEl.volume = 1.0;
+        el.remoteAudioBin.appendChild(audioEl);
+
+        const session = {
+          peerId: remotePeerId,
+          callsign: remoteCallsign || remotePeerId,
+          role: remoteRole || "UNIT",
+          pc,
+          dc: null,
+          pendingIce: [],
+          remoteDescSet: false,
+          mutedByHost: false,
+          selfMuted: false,
+          connected: false,
+          isManualOffline: Boolean(options.isManualOffline),
+          audioEl,
+          iceRestartTimer: null,
+          lastSeen: Date.now()
+        };
+
+        pc.ondatachannel = (ev) => {
+          if (ev.channel && ev.channel.label === "biketalk-chat") attachDataChannel(session, ev.channel);
+        };
+
+        pc.onicecandidate = (event) => {
+          if (event.candidate && !session.isManualOffline) {
+            sendSignal({
+              type: "ICE_CANDIDATE",
+              to: remotePeerId,
+              rideCode: state.rideCode,
+              candidate: event.candidate.toJSON()
+            });
+          }
+        };
+
+        pc.ontrack = async (event) => {
+          if (event.track && event.track.kind !== "audio") return;
+          const remoteStream = (event.streams && event.streams[0]) ? event.streams[0] : new MediaStream([event.track]);
+          if (audioEl.srcObject !== remoteStream) audioEl.srcObject = remoteStream;
+          await applyOutputRoutingToElement(audioEl);
+          try { await audioEl.play(); } catch (_) { showBanner("TAP SCREEN TO UNLOCK RX AUDIO", false); }
+          registerRxAnalyser(remotePeerId, remoteStream);
+        };
+
+        pc.oniceconnectionstatechange = () => {
+          const s = pc.iceConnectionState;
+          const prevConnected = session.connected;
+          session.connected = (s === "connected" || s === "completed");
+          session.lastSeen = Date.now();
+          if (session.connected && !prevConnected) playRadioBeep(1450, 0.06);
+
+          el.hostQuickPairPrompt.classList.toggle("hidden", !(state.role === "HOST" && state.peers.size === 0));
+          refreshOverallConnectionStatus();
+          renderConnectedRoster();
+          updateTargetSelectors();
+
+          if (session.iceRestartTimer) { clearTimeout(session.iceRestartTimer); session.iceRestartTimer = null; }
+          const shouldInitiateRestart = !session.isManualOffline && (
+            state.role === "HOST" || (state.role === "CLIENT" && session.role !== "HOST" && state.peerId < remotePeerId)
+          );
+          if ((s === "disconnected" || s === "failed") && shouldInitiateRestart) {
+            session.iceRestartTimer = setTimeout(() => {
+              const current = state.peers.get(remotePeerId);
+              if (!current) return;
+              const curState = current.pc.iceConnectionState;
+              if (curState === "disconnected" || curState === "failed") initiateOfferToPeer(remotePeerId, true);
+            }, s === "failed" ? 800 : 2500);
+          }
+        };
+
+        state.peers.set(remotePeerId, session);
+        el.hostQuickPairPrompt.classList.toggle("hidden", !(state.role === "HOST" && state.peers.size === 0));
+        renderConnectedRoster();
+        updateTargetSelectors();
+        return session;
+      }
+
+      async function drainPendingIce(session) {
+        if (!session.remoteDescSet || session.pendingIce.length === 0) return;
+        while (session.pendingIce.length > 0) {
+          try { await session.pc.addIceCandidate(new RTCIceCandidate(session.pendingIce.shift())); } catch (_) {}
+        }
+      }
+
+      async function initiateOfferToPeer(targetPeerId, iceRestart = false) {
+        const session = state.peers.get(targetPeerId);
+        if (!session || session.pc.signalingState === "closed") return;
+        try {
+          if (!session.dc && !iceRestart) {
+            attachDataChannel(session, session.pc.createDataChannel("biketalk-chat"));
+          }
+          const offer = await session.pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: false, iceRestart });
+          offer.sdp = tuneSdpForOpusVoice(offer.sdp);
+          await session.pc.setLocalDescription(offer);
+          sendSignal({ type: "OFFER", to: targetPeerId, rideCode: state.rideCode, sdp: session.pc.localDescription.sdp });
+        } catch (_) {}
+      }
+
+      function removePeerSession(remotePeerId) {
+        const session = state.peers.get(remotePeerId);
+        if (!session) return;
+        if (session.iceRestartTimer) clearTimeout(session.iceRestartTimer);
+        const rxEntry = state.rxAnalysers.get(remotePeerId);
+        if (rxEntry && rxEntry.source) { try { rxEntry.source.disconnect(); } catch (_) {} }
+        state.rxAnalysers.delete(remotePeerId);
+        try { if (session.dc) session.dc.close(); } catch (_) {}
+        try { session.pc.close(); } catch (_) {}
+        if (session.audioEl) { session.audioEl.srcObject = null; session.audioEl.remove(); }
+        state.peers.delete(remotePeerId);
+        if (state.voiceTarget === remotePeerId) {
+          state.voiceTarget = "ALL";
+          syncOutgoingTrackToPeers();
+        }
+        el.hostQuickPairPrompt.classList.toggle("hidden", !(state.role === "HOST" && state.peers.size === 0));
+        refreshOverallConnectionStatus();
+        renderConnectedRoster();
+        updateTargetSelectors();
+      }
+
+      // =========================================================================
+      // 9. SIGNALING ROUTER, CHAT & QUICK CARDS
+      // =========================================================================
+      async function handleIncomingSignal(msg) {
+        if (!msg || !msg.type || msg.from === state.peerId) return;
+        if (msg.msgId) {
+          if (state.seenMsgIds.has(msg.msgId)) return;
+          state.seenMsgIds.add(msg.msgId);
+          if (state.seenMsgIds.size > 600) state.seenMsgIds.delete(state.seenMsgIds.values().next().value);
+        }
+        if (msg.type === "SIG_PING") return;
+
+        if (msg.type === "HOST_BEACON" && state.role === "CLIENT") {
+          state.discoveredRides.set(msg.from, { hostId: msg.from, callsign: msg.callsign || "HOST", rideCode: msg.rideCode, lastSeen: Date.now() });
+          renderDiscoveredRides();
+          return;
+        }
+
+        const isTargetedToHost = (msg.to === state.peerId || (state.role === "HOST" && msg.to === hostBrokerIdForCode(state.rideCode)));
+        if (state.role === "HOST" && msg.to && !isTargetedToHost) {
+          const targetConn = state.dataConns.get(msg.to);
+          if (targetConn && targetConn.open) { try { targetConn.send(msg); } catch (_) {} }
+          const targetPeer = state.peers.get(msg.to);
+          if (targetPeer && targetPeer.dc && targetPeer.dc.readyState === "open") { try { targetPeer.dc.send(JSON.stringify(msg)); } catch (_) {} }
+          return;
+        }
+        if (msg.to && !isTargetedToHost) return;
+
+        if (msg.type === "CHAT_MSG" && msg.rideCode === state.rideCode) { handlePeerDataPacket(msg, msg.from); return; }
+
+        if (msg.type === "JOIN_REQUEST" && state.role === "HOST" && msg.rideCode === state.rideCode) {
+          if (state.peers.has(msg.from)) removePeerSession(msg.from);
+          const session = getOrCreatePeerSession(msg.from, msg.callsign, "UNIT");
+          refreshOverallConnectionStatus();
+          await initiateOfferToPeer(msg.from, false);
+          broadcastRosterSync();
+          showBanner(`${session.callsign} JOINED`, false);
+          return;
+        }
+
+        if (msg.type === "OFFER" && state.role === "CLIENT" && msg.rideCode === state.rideCode) {
+          showScreen("INTERCOM");
+          if (!state.hostLogicalId && msg.from) state.hostLogicalId = msg.from;
+          const peerRole = (msg.from === state.hostLogicalId) ? "HOST" : "UNIT";
+          const session = getOrCreatePeerSession(msg.from, msg.callsign, peerRole);
+          try {
+            await session.pc.setRemoteDescription({ type: "offer", sdp: msg.sdp });
+            session.remoteDescSet = true;
+            await drainPendingIce(session);
+            const answer = await session.pc.createAnswer();
+            answer.sdp = tuneSdpForOpusVoice(answer.sdp);
+            await session.pc.setLocalDescription(answer);
+            sendSignal({ type: "ANSWER", to: msg.from, rideCode: state.rideCode, sdp: session.pc.localDescription.sdp });
+            refreshOverallConnectionStatus();
+          } catch (_) {}
+          return;
+        }
+
+        if (msg.type === "ANSWER" && msg.rideCode === state.rideCode) {
+          const session = state.peers.get(msg.from);
+          if (!session) return;
+          try {
+            await session.pc.setRemoteDescription({ type: "answer", sdp: msg.sdp });
+            session.remoteDescSet = true;
+            await drainPendingIce(session);
+          } catch (_) {}
+          return;
+        }
+
+        if (msg.type === "ICE_CANDIDATE" && msg.candidate) {
+          const session = state.peers.get(msg.from);
+          if (!session) return;
+          if (session.remoteDescSet) { try { await session.pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch (_) {} }
+          else session.pendingIce.push(msg.candidate);
+          return;
+        }
+
+        if (msg.type === "MUTE_STATE" && state.role === "HOST" && msg.rideCode === state.rideCode) {
+          const peer = state.peers.get(msg.from);
+          if (peer) { peer.selfMuted = Boolean(msg.muted); renderConnectedRoster(); broadcastRosterSync(); }
+          return;
+        }
+
+        if (msg.type === "MOD_MUTE" && state.role === "CLIENT" && msg.rideCode === state.rideCode) {
+          state.forceMutedByHost = Boolean(msg.muted);
+          playRadioBeep(state.forceMutedByHost ? 650 : 1300, 0.08);
+          showBanner(state.forceMutedByHost ? "HOST MUTED YOUR MIC" : "HOST UNMUTED YOUR MIC", state.forceMutedByHost);
+          applyMicrophoneGate();
+          return;
+        }
+
+        if (msg.type === "MOD_WARN" && state.role === "CLIENT" && msg.rideCode === state.rideCode) {
+          playWarningSiren();
+          showBanner("WARNING FROM HOST", true);
+          return;
+        }
+
+        if (msg.type === "MOD_KICK" && state.role === "CLIENT" && msg.rideCode === state.rideCode) {
+          disconnectRide(false);
+          showBanner("REMOVED BY HOST", true);
+          return;
+        }
+
+        if (msg.type === "ROSTER_SYNC" && state.role === "CLIENT" && msg.rideCode === state.rideCode) {
+          const roster = Array.isArray(msg.roster) ? msg.roster : [];
+          state.rosterSnapshot = roster;
+          await reconcileClientMeshFromRoster(roster);
+          renderConnectedRoster();
+          updateTargetSelectors();
+          return;
+        }
+
+        if (msg.type === "HANGUP") {
+          const departed = state.peers.get(msg.from);
+          const name = departed ? departed.callsign : "UNIT";
+          removePeerSession(msg.from);
+          if (state.role === "HOST") {
+            broadcastRosterSync();
+            showBanner(`${name} LEFT CHANNEL`, false);
+          } else if (msg.reason === "HOST_CLOSED" || msg.from === state.hostLogicalId) {
+            disconnectRide(false);
+            showBanner("HOST CLOSED CHANNEL", true);
+          }
+        }
+      }
+
+      async function reconcileClientMeshFromRoster(roster) {
+        const activeIds = new Set(roster.map(r => r.peerId));
+        for (const [peerId, peer] of state.peers.entries()) {
+          if (peer.role !== "HOST" && !peer.isManualOffline && !activeIds.has(peerId)) removePeerSession(peerId);
+        }
+        for (const item of roster) {
+          if (item.peerId === state.peerId || item.role === "HOST") continue;
+          if (!state.peers.has(item.peerId) && state.peerId < item.peerId) {
+            getOrCreatePeerSession(item.peerId, item.callsign, "UNIT");
+            await initiateOfferToPeer(item.peerId, false);
+          }
+        }
+      }
+
+      function updateTargetSelectors() {
+        const prevVoice = el.voiceTargetSelect.value || "ALL";
+        const prevChat = el.chatTargetSelect.value || "ALL";
+        el.voiceTargetSelect.innerHTML = `<option value="ALL">VOICE: ALL (GROUP)</option>`;
+        el.chatTargetSelect.innerHTML = `<option value="ALL">TO: GROUP (ALL)</option>`;
+        state.peers.forEach((peer) => {
+          const vOpt = document.createElement("option");
+          vOpt.value = peer.peerId;
+          vOpt.textContent = `VOICE: @${peer.callsign}`;
+          el.voiceTargetSelect.appendChild(vOpt);
+          const cOpt = document.createElement("option");
+          cOpt.value = peer.peerId;
+          cOpt.textContent = `DM: @${peer.callsign}`;
+          el.chatTargetSelect.appendChild(cOpt);
+        });
+        el.voiceTargetWrap.classList.toggle("hidden", state.peers.size === 0);
+        if ([...el.voiceTargetSelect.options].some(o => o.value === prevVoice)) el.voiceTargetSelect.value = prevVoice;
+        else state.voiceTarget = "ALL";
+        if ([...el.chatTargetSelect.options].some(o => o.value === prevChat)) el.chatTargetSelect.value = prevChat;
+      }
+
+      el.voiceTargetSelect.addEventListener("change", () => {
+        state.voiceTarget = el.voiceTargetSelect.value;
+        syncOutgoingTrackToPeers();
+        showBanner(state.voiceTarget === "ALL" ? "VOICE: GROUP OPEN" : "VOICE: INDIVIDUAL TARGET", false);
+      });
+
+      function appendChatMessage(senderName, text, isPrivate, isMe, isQuickCard) {
+        if (el.chatMessages.children.length === 1 && el.chatMessages.firstElementChild.dataset.empty === "1") {
+          el.chatMessages.innerHTML = "";
+        }
+        const row = document.createElement("div");
+        row.className = "chat-msg";
+        const badge = document.createElement("span");
+        badge.style.fontWeight = "800";
+        badge.style.color = isPrivate ? "var(--accent-text)" : "var(--accent-2-text)";
+        badge.textContent = isPrivate ? "[DM] " : "[GRP] ";
+        const author = document.createElement("span");
+        author.style.fontWeight = "800";
+        author.textContent = (isMe ? "YOU" : senderName) + ": ";
+        const body = document.createElement("span");
+        body.textContent = isQuickCard ? `[${text}]` : text;
+        row.appendChild(badge);
+        row.appendChild(author);
+        row.appendChild(body);
+        el.chatMessages.appendChild(row);
+        el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+      }
+
+      function handlePeerDataPacket(msg, fallbackPeerId) {
+        if (!msg || msg.type !== "CHAT_MSG") return;
+        if (msg.msgId) {
+          if (state.seenMsgIds.has(msg.msgId)) return;
+          state.seenMsgIds.add(msg.msgId);
+        }
+        const isPrivate = Boolean(msg.to && msg.to !== "ALL");
+        if (isPrivate && msg.to !== state.peerId) return;
+        const senderName = msg.callsign || state.peers.get(msg.from || fallbackPeerId)?.callsign || "RIDER";
+        appendChatMessage(senderName, msg.text, isPrivate, false, Boolean(msg.isCard));
+        playRadioBeep(isPrivate ? 1480 : 1220, 0.05);
+
+        if (state.activeTab !== "CHAT") {
+          state.unreadChats += 1;
+          el.navChatBadge.textContent = String(state.unreadChats);
+          el.navChatBadge.classList.remove("hidden");
+          showBanner(`${isPrivate ? "DM " : ""}${senderName}: ${msg.text}`, false);
+        }
+      }
+
+      function sendChatMessage(rawText, isCard = false) {
+        const text = (rawText || "").trim();
+        if (!text) return;
+        const target = el.chatTargetSelect.value || "ALL";
+        const isPrivate = (target !== "ALL");
+        const packet = {
+          type: "CHAT_MSG",
+          from: state.peerId,
+          callsign: getCleanCallsign(),
+          to: isPrivate ? target : "ALL",
+          rideCode: state.rideCode,
+          text,
+          isCard,
+          msgId: `${state.peerId}-chat-${++state.msgSeq}`,
+          ts: Date.now()
+        };
+        let sentViaDc = false;
+        const rawStr = JSON.stringify(packet);
+        state.peers.forEach((peer, peerId) => {
+          if (isPrivate && peerId !== target) return;
+          if (peer.dc && peer.dc.readyState === "open") {
+            try { peer.dc.send(rawStr); sentViaDc = true; } catch (_) {}
+          }
+        });
+        if (!sentViaDc) sendSignal({ type: "CHAT_MSG", to: isPrivate ? target : undefined, rideCode: state.rideCode, text, isCard });
+        const targetLabel = isPrivate ? `YOU -> @${state.peers.get(target)?.callsign || "RIDER"}` : "YOU";
+        appendChatMessage(targetLabel, text, isPrivate, true, isCard);
+        if (!isCard) el.chatInput.value = "";
+      }
+
+      document.getElementById("quickCardsGrid").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-card]");
+        if (!btn) return;
+        playRadioBeep(1300, 0.04);
+        sendChatMessage(btn.getAttribute("data-card"), true);
+      });
+      document.getElementById("btnSendChat").addEventListener("click", () => sendChatMessage(el.chatInput.value, false));
+      el.chatInput.addEventListener("keydown", (e) => { if (e.key === "Enter") sendChatMessage(el.chatInput.value, false); });
+
+      // =========================================================================
+      // 10. CONNECTED SQUAD ROSTER & HOST MODERATION
+      // =========================================================================
+      function buildRosterSnapshot() {
+        const snapshot = [{ peerId: state.peerId, callsign: getCleanCallsign(), role: "HOST", muted: !isLocallyTransmitting() }];
+        state.peers.forEach(p => snapshot.push({ peerId: p.peerId, callsign: p.callsign, role: "UNIT", muted: p.mutedByHost || p.selfMuted }));
+        return snapshot;
+      }
+
+      function broadcastRosterSync() {
+        if (state.role !== "HOST") return;
+        const snapshot = buildRosterSnapshot();
+        state.rosterSnapshot = snapshot;
+        state.peers.forEach(p => sendSignal({ type: "ROSTER_SYNC", to: p.peerId, rideCode: state.rideCode || "OFFLINE", roster: snapshot }));
+      }
+
+      function renderConnectedRoster() {
+        if (state.role === "CLIENT" && state.rosterSnapshot.length > 0) {
+          const items = state.rosterSnapshot;
+          el.rosterCountBadge.textContent = `SQUAD • ${items.length} ONLINE`;
+          el.statNodes.textContent = String(items.length);
+          el.navSquadBadge.textContent = String(items.length);
+          el.connectedUsersList.innerHTML = "";
+          items.forEach(item => {
+            const isMe = item.peerId === state.peerId;
+            const peerObj = state.peers.get(item.peerId);
+            const mutedFlag = isMe ? !isLocallyTransmitting() : item.muted;
+            const row = document.createElement("div");
+            row.className = "roster-item";
+            const left = document.createElement("div");
+            left.style.cssText = "display:flex;align-items:center;gap:8px;min-width:0;";
+            const dot = document.createElement("span");
+            dot.style.cssText = `width:8px;height:8px;border-radius:999px;flex-shrink:0;background:${(isMe || (peerObj && peerObj.connected)) ? "var(--accent-2)" : "var(--accent)"};`;
+            const nameSpan = document.createElement("span");
+            nameSpan.className = "mono";
+            nameSpan.style.cssText = `font-size:12px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${isMe ? "var(--accent-text)" : "var(--text-main)"};`;
+            nameSpan.textContent = item.callsign + (isMe ? " (YOU)" : "");
+            left.appendChild(dot);
+            left.appendChild(nameSpan);
+            const right = document.createElement("span");
+            right.className = "mono";
+            right.style.cssText = "font-size:10px;font-weight:800;color:var(--text-dim);flex-shrink:0;";
+            right.textContent = `${item.role}${mutedFlag ? " • MUTED" : " • LIVE"}`;
+            row.appendChild(left);
+            row.appendChild(right);
+            el.connectedUsersList.appendChild(row);
+          });
+          return;
+        }
+
+        const totalOnline = 1 + state.peers.size;
+        el.rosterCountBadge.textContent = `SQUAD • ${totalOnline} ONLINE`;
+        el.statNodes.textContent = String(totalOnline);
+        el.navSquadBadge.textContent = String(totalOnline);
+        el.connectedUsersList.innerHTML = "";
+
+        const selfRow = document.createElement("div");
+        selfRow.className = "roster-item";
+        const selfStatus = state.forceMutedByHost ? "HOST-MUTED" : (!isLocallyTransmitting() ? "MUTED" : "LIVE");
+        const selfLeft = document.createElement("div");
+        selfLeft.style.cssText = "display:flex;align-items:center;gap:8px;min-width:0;";
+        selfLeft.innerHTML = `<span style="width:8px;height:8px;border-radius:999px;background:var(--accent-2);flex-shrink:0;"></span>`;
+        const selfName = document.createElement("span");
+        selfName.className = "mono";
+        selfName.style.cssText = "font-size:12px;font-weight:800;color:var(--accent-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+        selfName.textContent = `${getCleanCallsign()} (YOU)`;
+        selfLeft.appendChild(selfName);
+        const selfTag = document.createElement("span");
+        selfTag.className = "mono";
+        selfTag.style.cssText = "font-size:10px;font-weight:800;color:var(--text-dim);flex-shrink:0;";
+        selfTag.textContent = `${state.role} • ${selfStatus}`;
+        selfRow.appendChild(selfLeft);
+        selfRow.appendChild(selfTag);
+        el.connectedUsersList.appendChild(selfRow);
+
+        if (state.role === "HOST" && state.peers.size === 0) {
+          const hint = document.createElement("div");
+          hint.className = "mono";
+          hint.style.cssText = "font-size:10px;color:var(--text-dim);text-align:center;padding:8px;border:1px dashed var(--border-card);border-radius:10px;";
+          hint.textContent = "WAITING FOR RIDERS — SHARE QR ABOVE";
+          el.connectedUsersList.appendChild(hint);
+        }
+
+        state.peers.forEach((peer) => {
+          const row = document.createElement("div");
+          row.className = "roster-item";
+          const left = document.createElement("div");
+          left.style.cssText = "display:flex;align-items:center;gap:8px;min-width:0;";
+          const dot = document.createElement("span");
+          dot.style.cssText = `width:8px;height:8px;border-radius:999px;flex-shrink:0;background:${peer.connected ? "var(--accent-2)" : "var(--accent)"};`;
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "mono";
+          nameSpan.style.cssText = "font-size:12px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+          nameSpan.textContent = peer.callsign;
+          left.appendChild(dot);
+          left.appendChild(nameSpan);
+          row.appendChild(left);
+
+          if (state.role === "HOST") {
+            const controls = document.createElement("div");
+            controls.style.cssText = "display:flex;align-items:center;gap:4px;flex-shrink:0;";
+            const btnMute = document.createElement("button");
+            btnMute.type = "button";
+            btnMute.className = peer.mutedByHost ? "mini-btn mini-btn-amber mono" : "mini-btn mono";
+            btnMute.textContent = peer.mutedByHost ? "UNMUTE" : "MUTE";
+            btnMute.onclick = () => hostToggleMutePeer(peer.peerId);
+            const btnWarn = document.createElement("button");
+            btnWarn.type = "button";
+            btnWarn.className = "mini-btn mono";
+            btnWarn.style.color = "var(--accent-text)";
+            btnWarn.textContent = "WARN";
+            btnWarn.onclick = () => hostWarnPeer(peer.peerId);
+            const btnKick = document.createElement("button");
+            btnKick.type = "button";
+            btnKick.className = "mini-btn mono";
+            btnKick.style.color = "#ef4444";
+            btnKick.textContent = "KICK";
+            btnKick.onclick = () => hostKickPeer(peer.peerId);
+            controls.appendChild(btnMute);
+            controls.appendChild(btnWarn);
+            controls.appendChild(btnKick);
+            row.appendChild(controls);
+          } else {
+            const tag = document.createElement("span");
+            tag.className = "mono";
+            tag.style.cssText = "font-size:10px;font-weight:800;color:var(--accent-2-text);";
+            tag.textContent = peer.connected ? "HOST LINKED" : "SYNCING";
+            row.appendChild(tag);
+          }
+          el.connectedUsersList.appendChild(row);
+        });
+      }
+
+      function hostToggleMutePeer(targetPeerId) {
+        const peer = state.peers.get(targetPeerId);
+        if (!peer) return;
+        peer.mutedByHost = !peer.mutedByHost;
+        if (peer.audioEl) peer.audioEl.muted = peer.mutedByHost;
+        playRadioBeep(peer.mutedByHost ? 800 : 1250, 0.05);
+        sendSignal({ type: "MOD_MUTE", to: targetPeerId, rideCode: state.rideCode, muted: peer.mutedByHost });
+        renderConnectedRoster();
+        broadcastRosterSync();
+      }
+
+      function hostWarnPeer(targetPeerId) {
+        const peer = state.peers.get(targetPeerId);
+        if (!peer) return;
+        playRadioBeep(1100, 0.06);
+        sendSignal({ type: "MOD_WARN", to: targetPeerId, rideCode: state.rideCode });
+        showBanner(`WARNING SENT TO ${peer.callsign}`, false);
+      }
+
+      function hostKickPeer(targetPeerId) {
+        const peer = state.peers.get(targetPeerId);
+        if (!peer) return;
+        const name = peer.callsign;
+        playRadioBeep(600, 0.08);
+        sendSignal({ type: "MOD_KICK", to: targetPeerId, rideCode: state.rideCode });
+        removePeerSession(targetPeerId);
+        broadcastRosterSync();
+        showBanner(`KICKED ${name}`, true);
+      }
+
+      // =========================================================================
+      // 11. TX MODE, ECHO GUARD & RADIO FX TOGGLES
+      // =========================================================================
+      el.btnToggleEchoGuard.addEventListener("click", () => {
+        state.echoGuard = !state.echoGuard;
+        el.btnToggleEchoGuard.setAttribute("aria-pressed", String(state.echoGuard));
+        el.btnToggleEchoGuard.textContent = `ECHO GUARD: ${state.echoGuard ? "ON" : "OFF"}`;
+        el.btnToggleEchoGuard.classList.toggle("mini-btn-active", state.echoGuard);
+        applyRemoteEchoDucking(false);
+      });
+
+      el.btnToggleRadioFx.addEventListener("click", () => {
+        state.radioFx = !state.radioFx;
+        el.btnToggleRadioFx.setAttribute("aria-pressed", String(state.radioFx));
+        el.btnToggleRadioFx.textContent = `RADIO FX: ${state.radioFx ? "VHF" : "OFF"}`;
+        el.btnToggleRadioFx.classList.toggle("mini-btn-amber", state.radioFx);
+        syncOutgoingTrackToPeers();
+        playRadioBeep(state.radioFx ? 1400 : 900, 0.05);
+      });
+
+      function setTxMode(mode) {
+        state.txMode = mode;
+        state.isPttPressed = false;
+        el.btnModeContinuous.setAttribute("aria-pressed", String(mode === "CONTINUOUS"));
+        el.btnModePtt.setAttribute("aria-pressed", String(mode === "PTT"));
+        el.btnModeContinuous.className = mode === "CONTINUOUS" ? "mono mode-tab mode-tab-live" : "mono mode-tab";
+        el.btnModePtt.className = mode === "PTT" ? "mono mode-tab mode-tab-ptt" : "mono mode-tab";
+        applyMicrophoneGate();
+        notifyMuteState();
+      }
+
+      function notifyMuteState() {
+        if (state.role === "HOST") broadcastRosterSync();
+        else if (state.role === "CLIENT") {
+          sendSignal({
+            type: "MUTE_STATE",
+            to: state.hostLogicalId || hostBrokerIdForCode(state.rideCode),
+            rideCode: state.rideCode,
+            muted: !isLocallyTransmitting()
+          });
+        }
+      }
+
+      function updateTxButtonUi(isTransmitting) {
+        if (state.forceMutedByHost) {
+          el.btnPrimaryTx.className = "tactile-btn tx-primary tx-muted-host";
+          el.txMainLabel.textContent = "HOST MUTED";
+          el.txSubLabel.textContent = "TX LOCKED BY HOST";
+          el.micIconLive.classList.add("hidden");
+          el.micIconMuted.classList.remove("hidden");
+          return;
+        }
+        if (state.txMode === "CONTINUOUS") {
+          if (isTransmitting) {
+            el.btnPrimaryTx.className = "tactile-btn btn-emerald tx-primary";
+            el.txMainLabel.textContent = "TX OPEN";
+            el.txSubLabel.textContent = "TAP TO MUTE";
+            el.micIconLive.classList.remove("hidden");
+            el.micIconMuted.classList.add("hidden");
+          } else {
+            el.btnPrimaryTx.className = "tactile-btn btn-amber tx-primary";
+            el.txMainLabel.textContent = "TX MUTED";
+            el.txSubLabel.textContent = "TAP TO UNMUTE";
+            el.micIconLive.classList.add("hidden");
+            el.micIconMuted.classList.remove("hidden");
+          }
+        } else {
+          if (isTransmitting) {
+            el.btnPrimaryTx.className = "tactile-btn btn-emerald pressed tx-primary";
+            el.txMainLabel.textContent = "TRANSMITTING";
+            el.txSubLabel.textContent = "RELEASE TO MUTE";
+            el.micIconLive.classList.remove("hidden");
+            el.micIconMuted.classList.add("hidden");
+          } else {
+            el.btnPrimaryTx.className = "tactile-btn tx-primary tx-ptt-idle";
+            el.txMainLabel.textContent = "HOLD TO TALK";
+            el.txSubLabel.textContent = "PTT STANDBY";
+            el.micIconLive.classList.add("hidden");
+            el.micIconMuted.classList.remove("hidden");
+          }
+        }
+      }
+
+      el.btnModeContinuous.addEventListener("click", () => { playRadioBeep(1250, 0.04); setTxMode("CONTINUOUS"); });
+      el.btnModePtt.addEventListener("click", () => { playRadioBeep(950, 0.04); setTxMode("PTT"); });
+
+      el.btnPrimaryTx.addEventListener("click", () => {
+        ensureAudioContextUnlocked();
+        if (state.txMode !== "CONTINUOUS" || state.forceMutedByHost) return;
+        state.isMuted = !state.isMuted;
+        playRadioBeep(state.isMuted ? 750 : 1350, 0.05);
+        applyMicrophoneGate();
+        notifyMuteState();
+      });
+
+      el.btnPrimaryTx.addEventListener("pointerdown", (e) => {
+        ensureAudioContextUnlocked();
+        if (state.txMode !== "PTT" || state.forceMutedByHost) return;
+        e.preventDefault();
+        state.isPttPressed = true;
+        playRadioBeep(state.radioFx ? 1550 : 1350, 0.04);
+        applyMicrophoneGate();
+        notifyMuteState();
+      });
+
+      const releasePtt = () => {
+        if (state.txMode !== "PTT" || !state.isPttPressed) return;
+        state.isPttPressed = false;
+        if (state.radioFx) playSquelchTail();
+        else playRadioBeep(750, 0.05);
+        applyMicrophoneGate();
+        notifyMuteState();
+      };
+
+      el.btnPrimaryTx.addEventListener("pointerup", releasePtt);
+      el.btnPrimaryTx.addEventListener("pointerleave", releasePtt);
+      el.btnPrimaryTx.addEventListener("pointercancel", releasePtt);
+
+      // =========================================================================
+      // 12. OFFLINE QR & MANUAL KEY DIRECT PAIR
+      // =========================================================================
+      async function encodeSdpToken(desc, meta = {}) {
+        const compacted = { type: desc.type, sdp: compactSdpForQr(desc.sdp), ...meta };
+        const json = JSON.stringify(compacted);
+        if (typeof CompressionStream !== "undefined") {
+          try {
+            const bytes = new TextEncoder().encode(json);
+            const cs = new CompressionStream("gzip");
+            const writer = cs.writable.getWriter();
+            writer.write(bytes);
+            writer.close();
+            const buf = await new Response(cs.readable).arrayBuffer();
+            const arr = new Uint8Array(buf);
+            let bin = "";
+            for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+            return "BTZ1:" + btoa(bin);
+          } catch (_) {}
+        }
+        return json;
+      }
+
+      async function decodeSdpToken(raw) {
+        const text = raw.trim();
+        if (text.startsWith("BTZ1:") && typeof DecompressionStream !== "undefined") {
+          const bin = atob(text.slice(5));
+          const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+          const ds = new DecompressionStream("gzip");
+          const writer = ds.writable.getWriter();
+          writer.write(bytes);
+          writer.close();
+          return JSON.parse(await new Response(ds.readable).text());
+        }
+        return JSON.parse(text);
+      }
+
+      function waitForIceGatheringComplete(pc, timeoutMs = 1500) {
+        return new Promise((resolve) => {
+          if (pc.iceGatheringState === "complete") return resolve();
+          const done = () => { pc.removeEventListener("icegatheringstatechange", check); resolve(); };
+          const check = () => { if (pc.iceGatheringState === "complete") done(); };
+          pc.addEventListener("icegatheringstatechange", check);
+          setTimeout(done, timeoutMs);
+        });
+      }
+
+      async function prepareClientOfflineOffer() {
+        await captureLocalMicrophone();
+        state.role = "CLIENT";
+        state.peerId = freshPeerId();
+        removePeerSession("OFFLINE-HOST");
+        const session = getOrCreatePeerSession("OFFLINE-HOST", "OFFLINE HOST", "HOST", { offlineOnly: true, isManualOffline: true });
+        attachDataChannel(session, session.pc.createDataChannel("biketalk-chat"));
+        const offer = await session.pc.createOffer({ offerToReceiveAudio: true });
+        offer.sdp = tuneSdpForOpusVoice(offer.sdp);
+        await session.pc.setLocalDescription(offer);
+        await waitForIceGatheringComplete(session.pc, 1500);
+        const token = await encodeSdpToken(session.pc.localDescription, { peerId: state.peerId, callsign: getCleanCallsign() });
+        el.clientLocalOfferOutput.value = token;
+        return token;
+      }
+
+      async function acceptClientOfflineAnswer(rawToken) {
+        const session = state.peers.get("OFFLINE-HOST");
+        if (!rawToken || !session) return showBanner("SHOW MY QR FIRST", true);
+        const answerDesc = await decodeSdpToken(rawToken);
+        if (answerDesc.rideCode) state.rideCode = answerDesc.rideCode;
+        if (answerDesc.peerId) state.hostLogicalId = answerDesc.peerId;
+        if (answerDesc.callsign) session.callsign = answerDesc.callsign;
+        await session.pc.setRemoteDescription({ type: answerDesc.type, sdp: answerDesc.sdp });
+        session.remoteDescSet = true;
+        el.lcdMainCode.textContent = state.rideCode || "DIR-P2P";
+        el.roleBadge.textContent = "RX UNIT";
+        el.btnDisconnect.textContent = "DROP LINK";
+        el.activeHostShareBar.classList.add("hidden");
+        el.hostQuickPairPrompt.classList.add("hidden");
+        setQrDrawerOpen(false);
+        showScreen("INTERCOM");
+        setAppTab("RADIO");
+        await requestWakeLock();
+        refreshOverallConnectionStatus();
+        renderConnectedRoster();
+      }
+
+      async function processHostOfflineOffer(rawToken) {
+        const offerDesc = await decodeSdpToken(rawToken);
+        const manualId = offerDesc.peerId || ("OFFLINE-RIDER-" + (++state.offlineSeq));
+        const callsign = offerDesc.callsign || `RIDER-${++state.offlineSeq}`;
+        if (state.peers.has(manualId)) removePeerSession(manualId);
+        const session = getOrCreatePeerSession(manualId, callsign, "UNIT", { offlineOnly: true, isManualOffline: true });
+        await session.pc.setRemoteDescription({ type: offerDesc.type, sdp: offerDesc.sdp });
+        session.remoteDescSet = true;
+        const answer = await session.pc.createAnswer();
+        answer.sdp = tuneSdpForOpusVoice(answer.sdp);
+        await session.pc.setLocalDescription(answer);
+        await waitForIceGatheringComplete(session.pc, 1500);
+        const token = await encodeSdpToken(session.pc.localDescription, { peerId: state.peerId, callsign: getCleanCallsign(), rideCode: state.rideCode });
+        el.hostLocalAnswerOutput.value = token;
+        return token;
+      }
+
+      document.getElementById("btnClientShowOfflineQr").addEventListener("click", async () => {
+        try {
+          const token = await prepareClientOfflineOffer();
+          el.clientOfflineQrWrap.classList.remove("hidden");
+          const ok = renderQrInto(el.clientOfflineQrBox, token, 176, true);
+          showBanner(ok ? "OFFLINE QR READY FOR HOST TO SCAN" : "QR TOO LARGE — USE MANUAL KEY", !ok);
+        } catch (err) { showBanner(err && err.message ? err.message : "MIC REQUIRED", true); }
+      });
+
+      document.getElementById("btnClientScanHostQr").addEventListener("click", () => {
+        startCameraQrScan(el.clientScannerVideo, el.clientScannerWrap, async (decoded) => {
+          try { await acceptClientOfflineAnswer(decoded); showBanner("OFFLINE P2P LINKED", false); }
+          catch (_) { showBanner("INVALID HOST QR", true); }
+        });
+      });
+
+      document.getElementById("btnStopClientScan").addEventListener("click", stopCameraScanner);
+      document.getElementById("btnCopyClientOffer").addEventListener("click", async () => {
+        if (!el.clientLocalOfferOutput.value) {
+          try { await prepareClientOfflineOffer(); } catch (_) { return showBanner("MIC REQUIRED", true); }
+        }
+        copyStringSafely(el.clientLocalOfferOutput.value, "RX KEY");
+      });
+
+      document.getElementById("btnClientAcceptManualAnswer").addEventListener("click", async () => {
+        try { await acceptClientOfflineAnswer(el.clientRemoteAnswerInput.value.trim()); }
+        catch (_) { showBanner("INVALID HOST KEY", true); }
+      });
+
+      document.getElementById("btnHostScanRiderQr").addEventListener("click", () => {
+        startCameraQrScan(el.hostScannerVideo, el.hostScannerWrap, async (decoded) => {
+          try {
+            const ansToken = await processHostOfflineOffer(decoded);
+            el.hostAnswerQrWrap.classList.remove("hidden");
+            const ok = renderQrInto(el.hostAnswerQrBox, ansToken, 176, true);
+            showBanner(ok ? "SHOW ANSWER QR TO RIDER" : "QR TOO LARGE — USE MANUAL KEY", !ok);
+          } catch (_) { showBanner("INVALID RIDER QR", true); }
+        });
+      });
+
+      document.getElementById("btnStopHostScan").addEventListener("click", stopCameraScanner);
+      document.getElementById("btnHostProcessManualOffer").addEventListener("click", async () => {
+        try {
+          const raw = el.hostRemoteOfferInput.value.trim();
+          if (!raw) return showBanner("PASTE RIDER KEY FIRST", true);
+          await processHostOfflineOffer(raw);
+          showBanner("HOST KEY READY", false);
+        } catch (_) { showBanner("INVALID RIDER KEY", true); }
+      });
+      document.getElementById("btnCopyHostAnswer").addEventListener("click", () => copyStringSafely(el.hostLocalAnswerOutput.value, "HOST KEY"));
+
+      // =========================================================================
+      // 13. DISCOVERY, STATUS, METERS & TELEMETRY
+      // =========================================================================
+      function startHostBeacon() {
+        stopHostBeacon();
+        const broadcast = () => sendSignal({ type: "HOST_BEACON", rideCode: state.rideCode });
+        broadcast();
+        state.beaconTimer = setInterval(broadcast, 1200);
+      }
+
+      function stopHostBeacon() {
+        if (state.beaconTimer) { clearInterval(state.beaconTimer); state.beaconTimer = null; }
+      }
+
+      function renderDiscoveredRides() {
+        const now = Date.now();
+        for (const [id, ride] of state.discoveredRides.entries()) {
+          if (now - ride.lastSeen > 4500) state.discoveredRides.delete(id);
+        }
+        if (state.discoveredRides.size === 0) {
+          el.discoveredList.innerHTML = `<div class="mono" style="font-size:11px;color:var(--text-dim);text-align:center;">NO AUTO-HOST FOUND — ENTER CODE OR USE OFFLINE QR</div>`;
+          return;
+        }
+        el.discoveredList.innerHTML = "";
+        state.discoveredRides.forEach((ride) => {
+          const row = document.createElement("div");
+          row.className = "roster-item";
+          const info = document.createElement("div");
+          const chDiv = document.createElement("div");
+          chDiv.className = "mono";
+          chDiv.style.cssText = "font-size:14px;font-weight:800;color:var(--accent-text);";
+          chDiv.textContent = `CH-${ride.rideCode}`;
+          const hostDiv = document.createElement("div");
+          hostDiv.className = "mono";
+          hostDiv.style.cssText = "font-size:10px;color:var(--text-dim);";
+          hostDiv.textContent = ride.callsign;
+          info.appendChild(chDiv);
+          info.appendChild(hostDiv);
+          const joinBtn = document.createElement("button");
+          joinBtn.type = "button";
+          joinBtn.className = "tactile-btn btn-emerald mono";
+          joinBtn.style.cssText = "padding:8px 16px;font-size:11px;min-height:34px;";
+          joinBtn.textContent = "LOCK";
+          joinBtn.onclick = () => joinDiscoveredRide(ride.rideCode, ride.hostId);
+          row.appendChild(info);
+          row.appendChild(joinBtn);
+          el.discoveredList.appendChild(row);
+        });
+      }
+
+      async function joinDiscoveredRide(code, explicitHostId = null) {
+        const cleanCode = (code || "").trim();
+        if (!/^\d{4}$/.test(cleanCode)) return showBanner("ENTER 4-DIGIT CODE", true);
+
+        let targetHostId = explicitHostId;
+        if (!targetHostId) {
+          for (const [id, ride] of state.discoveredRides.entries()) {
+            if (ride.rideCode === cleanCode) { targetHostId = id; break; }
+          }
+        }
+
+        try {
+          stopCameraScanner();
+          playRadioBeep(1100, 0.05);
+          await captureLocalMicrophone();
+
+          state.role = "CLIENT";
+          state.peerId = freshPeerId();
+          state.hostLogicalId = (targetHostId && !targetHostId.startsWith("biketalk-v3-host-")) ? targetHostId : null;
+          state.rosterSnapshot = [];
+          state.rideCode = cleanCode;
+          state.pendingLanJoin = { type: "JOIN_REQUEST", to: targetHostId || hostBrokerIdForCode(cleanCode), rideCode: cleanCode };
+
+          el.lcdMainCode.textContent = cleanCode;
+          el.roleBadge.textContent = "RX UNIT";
+          el.statusText.textContent = "LINKING";
+          el.btnDisconnect.textContent = "DROP LINK";
+          el.activeHostShareBar.classList.add("hidden");
+          el.hostQuickPairPrompt.classList.add("hidden");
+          setQrDrawerOpen(false);
+          showScreen("INTERCOM");
+          setAppTab("RADIO");
+          renderConnectedRoster();
+          await requestWakeLock();
+
+          const brokerConnected = await connectClientToHostBroker(cleanCode);
+          if (brokerConnected && !targetHostId) targetHostId = hostBrokerIdForCode(cleanCode);
+          state.pendingLanJoin.to = targetHostId || hostBrokerIdForCode(cleanCode);
+          sendSignal(state.pendingLanJoin);
+        } catch (err) {
+          showBanner(err && err.message ? err.message : "MIC REQUIRED", true);
+        }
+      }
+
+      function refreshOverallConnectionStatus() {
+        let anyConnected = false;
+        let anySyncing = false;
+        state.peers.forEach(p => {
+          const s = p.pc.iceConnectionState;
+          if (s === "connected" || s === "completed") anyConnected = true;
+          else if (s === "new" || s === "checking" || s === "disconnected") anySyncing = true;
+        });
+
+        el.statusDot.className = "status-dot";
+        el.hwLed.className = "hw-led";
+        if (anyConnected) {
+          el.statusDot.style.background = "var(--accent-2)";
+          el.statusDot.style.boxShadow = "0 0 8px var(--accent-2)";
+          el.hwLed.style.background = "var(--accent-2)";
+          el.hwLed.style.boxShadow = "0 0 10px var(--accent-2)";
+          el.statusText.textContent = "LINKED";
+          startStatsPolling();
+        } else if (anySyncing) {
+          el.statusDot.classList.add("pulse");
+          el.statusDot.style.background = "var(--accent)";
+          el.hwLed.style.background = "var(--accent)";
+          el.statusText.textContent = "SYNCING";
+        } else if (state.role === "HOST") {
+          el.statusDot.classList.add("pulse");
+          el.statusDot.style.background = "var(--accent)";
+          el.hwLed.style.background = "var(--accent)";
+          el.statusText.textContent = "TX LIVE";
+        } else {
+          el.statusDot.style.background = "#52525b";
+          el.hwLed.style.background = "#3b82f6";
+          el.statusText.textContent = "LINKING";
+        }
+      }
+
+      function startLocalAudioMeter(stream) {
+        try {
+          ensureAudioContextUnlocked();
+          if (!state.audioCtx) return;
+          if (state.localMeterSource) {
+            try { state.localMeterSource.disconnect(); } catch (_) {}
+            state.localMeterSource = null;
+          }
+          const source = state.audioCtx.createMediaStreamSource(stream);
+          state.localMeterSource = source;
+          const analyser = state.audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          source.connect(analyser);
+
+          const data = new Uint8Array(analyser.frequencyBinCount);
+          const tick = () => {
+            if (!stream.active || state.rawMicStream !== stream) {
+              el.localMeter.style.width = "0%";
+              return;
+            }
+            analyser.getByteFrequencyData(data);
+            let sum = 0;
+            for (let i = 0; i < data.length; i++) sum += data[i];
+            const pct = isLocallyTransmitting() ? Math.min(100, Math.round(((sum / data.length) / 85) * 100)) : 0;
+            el.localMeter.style.width = pct + "%";
+            if (pct > 18) state.lastLocalSpeechAt = Date.now();
+            applyRemoteEchoDucking((Date.now() - state.lastLocalSpeechAt) < 350);
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        } catch (_) {}
+      }
+
+      function registerRxAnalyser(peerId, stream) {
+        try {
+          ensureAudioContextUnlocked();
+          if (!state.audioCtx) return;
+          const prev = state.rxAnalysers.get(peerId);
+          if (prev && prev.source) { try { prev.source.disconnect(); } catch (_) {} }
+          const source = state.audioCtx.createMediaStreamSource(stream);
+          const analyser = state.audioCtx.createAnalyser();
+          analyser.fftSize = 256;
+          source.connect(analyser);
+          state.rxAnalysers.set(peerId, { source, analyser, data: new Uint8Array(analyser.frequencyBinCount), stream });
+
+          if (!state.rxMeterRunning) {
+            state.rxMeterRunning = true;
+            const tick = () => {
+              if (state.rxAnalysers.size === 0) {
+                el.remoteMeter.style.width = "0%";
+                state.rxMeterRunning = false;
+                return;
+              }
+              let maxPct = 0;
+              state.rxAnalysers.forEach((entry, id) => {
+                if (!entry.stream.active) {
+                  try { entry.source.disconnect(); } catch (_) {}
+                  state.rxAnalysers.delete(id);
+                  return;
+                }
+                entry.analyser.getByteFrequencyData(entry.data);
+                let sum = 0;
+                for (let i = 0; i < entry.data.length; i++) sum += entry.data[i];
+                const pct = Math.min(100, Math.round(((sum / entry.data.length) / 85) * 100));
+                if (pct > maxPct) maxPct = pct;
+              });
+              el.remoteMeter.style.width = maxPct + "%";
+              requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+          }
+        } catch (_) {}
+      }
+
+      function startStatsPolling() {
+        if (state.statsTimer) clearInterval(state.statsTimer);
+        state.statsTimer = setInterval(async () => {
+          let bestRtt = null;
+          for (const peer of state.peers.values()) {
+            if (!peer.connected) continue;
+            try {
+              const stats = await peer.pc.getStats();
+              stats.forEach(report => {
+                if (report.type === "candidate-pair" && report.state === "succeeded" && typeof report.currentRoundTripTime === "number") {
+                  const ms = Math.round(report.currentRoundTripTime * 1000);
+                  if (bestRtt === null || ms < bestRtt) bestRtt = ms;
+                }
+              });
+            } catch (_) {}
+          }
+          el.statRtt.textContent = bestRtt !== null ? `${bestRtt}ms` : "--ms";
+        }, 1500);
+      }
+
+      function disconnectRide(notifyPeers = true) {
+        stopCameraScanner();
+        playRadioBeep(650, 0.08);
+        const wasHost = state.role === "HOST";
+
+        if (notifyPeers && state.rideCode) {
+          if (wasHost) {
+            state.peers.forEach(p => {
+              if (!p.isManualOffline) sendSignal({ type: "HANGUP", to: p.peerId, rideCode: state.rideCode, reason: "HOST_CLOSED" });
+            });
+          } else {
+            const targets = new Set();
+            if (state.hostLogicalId) targets.add(state.hostLogicalId);
+            targets.add(hostBrokerIdForCode(state.rideCode));
+            state.peers.forEach(p => { if (!p.isManualOffline) targets.add(p.peerId); });
+            targets.forEach(toId => sendSignal({ type: "HANGUP", to: toId, rideCode: state.rideCode, reason: "CLIENT_LEFT" }));
+          }
+        }
+
+        stopHostBeacon();
+        releaseWakeLock();
+        if (state.statsTimer) clearInterval(state.statsTimer);
+        state.statsTimer = null;
+
+        state.peers.forEach(p => {
+          if (p.iceRestartTimer) clearTimeout(p.iceRestartTimer);
+          try { if (p.dc) p.dc.close(); } catch (_) {}
+          try { p.pc.close(); } catch (_) {}
+          if (p.audioEl) { p.audioEl.srcObject = null; p.audioEl.remove(); }
+        });
+        state.peers.clear();
+        state.rxAnalysers.forEach(e => { try { e.source.disconnect(); } catch (_) {} });
+        state.rxAnalysers.clear();
+        state.rosterSnapshot = [];
+        destroyPeerBroker();
+
+        cleanupDspNodes();
+        if (state.localMeterSource) {
+          try { state.localMeterSource.disconnect(); } catch (_) {}
+          state.localMeterSource = null;
+        }
+        if (state.rawMicStream) {
+          state.rawMicStream.getTracks().forEach(t => t.stop());
+          state.rawMicStream = null;
+        }
+        state.localStream = null;
+
+        state.role = "NONE";
+        state.rideCode = "";
+        state.hostLogicalId = null;
+        state.pendingLanJoin = null;
+        state.isMuted = false;
+        state.forceMutedByHost = false;
+        state.isPttPressed = false;
+        state.voiceTarget = "ALL";
+        state.unreadChats = 0;
+        el.navChatBadge.classList.add("hidden");
+        setTxMode("CONTINUOUS");
+        el.chatMessages.innerHTML = `<div data-empty="1" style="font-size:10px;color:var(--text-dim);text-align:center;">NO MESSAGES YET</div>`;
+        el.voiceTargetWrap.classList.add("hidden");
+        el.activeHostShareBar.classList.add("hidden");
+        el.hostQuickPairPrompt.classList.add("hidden");
+        el.hostAnswerQrWrap.classList.add("hidden");
+        el.clientOfflineQrWrap.classList.add("hidden");
+        setQrDrawerOpen(false);
+
+        el.roleBadge.textContent = "STANDBY";
+        el.lcdMainCode.textContent = "----";
+        el.statusText.textContent = "READY";
+        el.statusDot.className = "status-dot";
+        el.statusDot.style.cssText = "";
+        el.hwLed.className = "hw-led";
+        el.hwLed.style.cssText = "";
+        el.statNodes.textContent = "0";
+        el.statRtt.textContent = "--ms";
+        el.localMeter.style.width = "0%";
+        el.remoteMeter.style.width = "0%";
+        showScreen("HOME");
+        setAppTab("RADIO");
+
+        if (state.pendingUpdateReload) window.location.reload();
+      }
+
+      // =========================================================================
+      // 14. NAVIGATION & INITIALIZATION
+      // =========================================================================
+      document.getElementById("btnRefreshDevices").addEventListener("click", () => {
+        playRadioBeep(1000, 0.04);
+        refreshAudioDevices(true);
+      });
+
+      document.getElementById("btnGoCreate").addEventListener("click", async () => {
+        try {
+          playRadioBeep(1200, 0.05);
+          await captureLocalMicrophone();
+
+          state.role = "HOST";
+          state.peerId = freshPeerId();
+          state.hostLogicalId = state.peerId;
+          state.rideCode = String(Math.floor(1000 + Math.random() * 9000));
+          state.rosterSnapshot = [];
+
+          el.lcdMainCode.textContent = state.rideCode;
+          el.activeHostCodeText.textContent = state.rideCode;
+          el.quickHostCode.textContent = state.rideCode;
+          el.roleBadge.textContent = "HOST";
+          el.statusText.textContent = "TX LIVE";
+          el.statNodes.textContent = "1";
+          el.btnDisconnect.textContent = "CLOSE CHANNEL";
+
+          renderQrInto(el.hostQrBox, buildJoinUrl(state.rideCode), 144);
+          el.activeHostShareBar.classList.remove("hidden");
+          el.hostQuickPairPrompt.classList.remove("hidden");
+          const isOffline = !navigator.onLine;
+          document.getElementById("offlineHostDetails").open = isOffline;
+          setQrDrawerOpen(isOffline);
+          showScreen("INTERCOM");
+          setAppTab("RADIO");
+          applyMicrophoneGate();
+          refreshOverallConnectionStatus();
+          updateTargetSelectors();
+
+          await requestWakeLock();
+          initHostPeerBroker(state.rideCode);
+          startHostBeacon();
+        } catch (err) {
+          showBanner(err && err.message ? err.message : "MIC ACCESS DENIED", true);
+        }
+      });
+
+      el.btnToggleActiveQr.addEventListener("click", () => setQrDrawerOpen(!state.qrOpen));
+      el.btnCopyJoinLink.addEventListener("click", () => {
+        if (state.rideCode) copyStringSafely(buildJoinUrl(state.rideCode), "JOIN LINK");
+      });
+
+      document.getElementById("btnGoJoin").addEventListener("click", () => {
+        ensureAudioContextUnlocked();
+        connectLocalLanWebSocket();
+        playRadioBeep(1050, 0.05);
+        state.role = "CLIENT";
+        state.discoveredRides.clear();
+        el.roleBadge.textContent = "SCAN";
+        el.statusText.textContent = "SWEEP";
+        el.hwLed.style.background = "#3b82f6";
+        renderDiscoveredRides();
+        document.getElementById("offlineJoinDetails").open = !navigator.onLine;
+        showScreen("JOIN");
+        setAppTab("RADIO");
+      });
+
+      document.getElementById("btnScanRides").addEventListener("click", () => {
+        connectLocalLanWebSocket();
+        playRadioBeep(1050, 0.04);
+        renderDiscoveredRides();
+      });
+
+      document.getElementById("btnJoinByCode").addEventListener("click", () => joinDiscoveredRide(el.joinCodeInput.value));
+      el.joinCodeInput.addEventListener("keydown", (e) => { if (e.key === "Enter") joinDiscoveredRide(el.joinCodeInput.value); });
+      document.getElementById("btnCancelJoin").addEventListener("click", () => disconnectRide(false));
+      document.getElementById("btnDisconnect").addEventListener("click", () => disconnectRide(true));
+
+      window.addEventListener("pagehide", () => { if (state.role !== "NONE") disconnectRide(true); });
+
+      document.body.addEventListener("pointerdown", () => {
+        ensureAudioContextUnlocked();
+        state.peers.forEach(p => {
+          if (p.audioEl && p.audioEl.paused && p.audioEl.srcObject) p.audioEl.play().catch(() => {});
+        });
+      });
+
+      const params = new URLSearchParams(window.location.search);
+      const qrJoinCode = params.get("join");
+      if (qrJoinCode && /^\d{4}$/.test(qrJoinCode)) {
+        state.role = "CLIENT";
+        el.joinCodeInput.value = qrJoinCode;
+        el.lcdMainCode.textContent = qrJoinCode;
+        el.roleBadge.textContent = "SCAN";
+        el.statusText.textContent = "READY";
+        document.getElementById("offlineJoinDetails").open = !navigator.onLine;
+        showScreen("JOIN");
+        setAppTab("RADIO");
+        showBanner(`CH-${qrJoinCode} DETECTED — TAP LOCK TO JOIN`, false);
+      }
+
+      connectLocalLanWebSocket();
+      refreshAudioDevices(false);
+    })();
+  </script>
+</body>
+</html>
