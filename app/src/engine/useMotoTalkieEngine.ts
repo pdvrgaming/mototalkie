@@ -1,0 +1,2808 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  AlertItem,
+  AppTab,
+  ChannelScope,
+  ChatMessage,
+  DiscoveredRide,
+  DspPreset,
+  DspScope,
+  DspState,
+  IncomingCallRing,
+  PeerCardView,
+  RoleName,
+  RosterItem,
+  ScreenName,
+  SignalEnvelope,
+  ThemeMode,
+  ThemeName,
+  TxMode
+} from "../types/radio";
+import {
+  applyDspParamsToGraph,
+  createRadioDspGraph,
+  destroyDspGraph,
+  DSP_PRESETS,
+  isDspGraphActive,
+  playKeyUpTone,
+  playRadioBeep,
+  playSquelchTail,
+  shouldApplyDspTo,
+  type DspNodes
+} from "./dsp";
+import {
+  decodeSdpToken,
+  encodeSdpToken,
+  tuneSdpForOpusVoice
+} from "./qr";
+import {
+  applyPlatformAttributes,
+  createNativeLanBridge,
+  detectPlatform,
+  enforceWalkieWindowSize,
+  lockPortraitOrientation,
+  type LanBridgeHandle,
+  type PlatformKind
+} from "../native/platformBridge";
+import {
+  dispatchAppNotification,
+  initNotificationSubsystem,
+  requestOnlinePushOptIn
+} from "../native/notifications";
+
+declare global {
+  interface Window {
+    Peer?: new (
+      id: string,
+      opts: { debug: number; config: RTCConfiguration }
+    ) => PeerBroker;
+  }
+}
+
+interface PeerDataConn {
+  peer: string;
+  open: boolean;
+  send: (data: unknown) => void;
+  close: () => void;
+  on: (event: string, cb: (arg?: unknown) => void) => void;
+}
+
+interface PeerBroker {
+  disconnected: boolean;
+  destroyed: boolean;
+  reconnect: () => void;
+  destroy: () => void;
+  connect: (peerId: string, opts: { reliable: boolean }) => PeerDataConn;
+  on: (event: string, cb: (arg?: unknown) => void) => void;
+}
+
+interface PeerSession {
+  peerId: string;
+  callsign: string;
+  role: string;
+  pc: RTCPeerConnection;
+  dc: RTCDataChannel | null;
+  pendingIce: RTCIceCandidateInit[];
+  remoteDescSet: boolean;
+  mutedByHost: boolean;
+  selfMuted: boolean;
+  connected: boolean;
+  isManualOffline: boolean;
+  rawRxAudioEl: HTMLAudioElement;
+  rawRxStream: MediaStream | null;
+  rxDspNodes: DspNodes | null;
+  lastRxSpeechAt: number;
+  rxCarrierActive: boolean;
+  audioEl: HTMLAudioElement;
+  iceRestartTimer: ReturnType<typeof setTimeout> | null;
+  lastSeen: number;
+}
+
+const RTC_CONFIG_LOCAL_AND_STUN: RTCConfiguration = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    { urls: "stun:stun.cloudflare.com:3478" }
+  ],
+  iceCandidatePoolSize: 4,
+  bundlePolicy: "max-bundle",
+  rtcpMuxPolicy: "require"
+};
+
+const RTC_CONFIG_OFFLINE_ONLY: RTCConfiguration = {
+  iceServers: [],
+  bundlePolicy: "max-bundle",
+  rtcpMuxPolicy: "require"
+};
+
+const THEMES: ThemeName[] = ["tactical", "moto", "stealth", "retro", "mil-spec"];
+const THEME_COLORS: Record<ThemeName, { dark: string; light: string }> = {
+  tactical: { dark: "#14171c", light: "#ebe6da" },
+  moto: { dark: "#121012", light: "#f3f4f6" },
+  stealth: { dark: "#0c1324", light: "#f4f8fc" },
+  retro: { dark: "#1c1f1a", light: "#e5e0cf" },
+  "mil-spec": { dark: "#0f140d", light: "#dfd4bc" }
+};
+
+const CHANNEL_NAME = "mototalkie_local_lan_bus_v3";
+
+function hostBrokerIdForCode(code: string): string {
+  return `mototalkie-v3-host-${code}`;
+}
+
+function freshPeerId(): string {
+  return (
+    "BT-" +
+    Math.random().toString(36).slice(2, 7).toUpperCase() +
+    "-" +
+    Date.now().toString(36).slice(-3).toUpperCase()
+  );
+}
+
+function isPrivateLanHost(hostname: string): boolean {
+  if (!hostname) return false;
+  if (hostname === "localhost" || hostname === "127.0.0.1" || hostname.endsWith(".local")) return true;
+  if (/^10\./.test(hostname) || /^192\.168\./.test(hostname)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname)) return true;
+  return false;
+}
+
+export function buildJoinUrl(code: string): string {
+  if (typeof window === "undefined") return `?join=${code}`;
+  try {
+    const u = new URL(window.location.href);
+    if (u.protocol === "http:" || u.protocol === "https:") {
+      u.searchParams.set("join", code);
+      return u.toString();
+    }
+  } catch {}
+  return `mototalkie://join?code=${code}`;
+}
+
+export function useMotoTalkieEngine() {
+  const defaultTagRef = useRef<string>("UNIT-" + Math.floor(10 + Math.random() * 89));
+
+  const [platform] = useState<PlatformKind>(() => applyPlatformAttributes());
+  const [theme, setTheme] = useState<ThemeName>(() => {
+    try {
+      const saved = localStorage.getItem("mototalkie_theme_style") as ThemeName | null;
+      return saved && THEMES.includes(saved) ? saved : "tactical";
+    } catch {
+      return "tactical";
+    }
+  });
+  const [mode, setMode] = useState<ThemeMode>(() => {
+    try {
+      return localStorage.getItem("mototalkie_theme_mode") === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+
+  const [activeTab, setActiveTabState] = useState<AppTab>("RADIO");
+  const [screen, setScreen] = useState<ScreenName>("HOME");
+  const [role, setRole] = useState<RoleName>("NONE");
+  const [rideCode, setRideCode] = useState<string>("");
+  const [callsign, setCallsignState] = useState<string>(defaultTagRef.current);
+  const [txMode, setTxModeState] = useState<TxMode>("CONTINUOUS");
+  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [forceMutedByHost, setForceMutedByHost] = useState<boolean>(false);
+  const [isPttPressed, setIsPttPressed] = useState<boolean>(false);
+  const [voiceTarget, setVoiceTargetState] = useState<string>("ALL");
+
+  const [statusText, setStatusText] = useState<string>("READY");
+  const [statusKind, setStatusKind] = useState<"ready" | "linked" | "syncing" | "tx" | "linking">("ready");
+  const [statNodes, setStatNodes] = useState<number>(0);
+  const [statRtt, setStatRtt] = useState<string>("--ms");
+  const [txLevel, setTxLevel] = useState<number>(0);
+  const [rxLevel, setRxLevel] = useState<number>(0);
+  const [activeMicLabel, setActiveMicLabel] = useState<string>("INT");
+  const [activeSpeakerLabel, setActiveSpeakerLabel] = useState<string>("BT");
+
+  const [audioInputs, setAudioInputs] = useState<Array<{ deviceId: string; label: string }>>([]);
+  const [audioOutputs, setAudioOutputs] = useState<Array<{ deviceId: string; label: string }>>([]);
+  const [selectedMicId, setSelectedMicId] = useState<string>("");
+  const [selectedSpeakerId, setSelectedSpeakerId] = useState<string>("");
+  const [supportsSinkId, setSupportsSinkId] = useState<boolean>(false);
+
+  const [dsp, setDsp] = useState<DspState>({
+    scope: "BOTH",
+    preset: "BYPASS",
+    hpf: 80,
+    lpf: 8000,
+    noise: 0,
+    gate: 0,
+    voiceNc: false,
+    echoGuard: true,
+    comp: false,
+    squelchTail: false
+  });
+
+  const [banner, setBanner] = useState<{ message: string; isError: boolean } | null>(null);
+  const [warnVisible, setWarnVisible] = useState<boolean>(false);
+  const [warnFlashAnim, setWarnFlashAnim] = useState<boolean>(false);
+  const [incomingCall, setIncomingCall] = useState<IncomingCallRing | null>(null);
+
+  const [notifications, setNotifications] = useState<AlertItem[]>([]);
+  const [unreadAlerts, setUnreadAlerts] = useState<number>(0);
+  const [unreadChats, setUnreadChats] = useState<number>(0);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatTarget, setChatTarget] = useState<string>("ALL");
+  const [discoveredRides, setDiscoveredRides] = useState<DiscoveredRide[]>([]);
+  const [rosterCards, setRosterCards] = useState<PeerCardView[]>([]);
+
+  const [qrOpen, setQrOpen] = useState<boolean>(false);
+  const [joinCodeInput, setJoinCodeInput] = useState<string>("");
+  const [clientLocalOfferToken, setClientLocalOfferToken] = useState<string>("");
+  const [hostLocalAnswerToken, setHostLocalAnswerToken] = useState<string>("");
+
+  const [lanInfo, setLanInfo] = useState<{ active: boolean; lanIp: string; wsPort: number }>({
+    active: false,
+    lanIp: "",
+    wsPort: 8080
+  });
+  const [notifStatus, setNotifStatus] = useState<{ localGranted: boolean; pushReady: boolean }>({
+    localGranted: false,
+    pushReady: false
+  });
+  const [backgroundLanGuard, setBackgroundLanGuard] = useState<boolean>(true);
+  const [channelScope, setChannelScope] = useState<ChannelScope>("public");
+
+  const [confirmModal, setConfirmModal] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
+
+  // Mutable engine refs for real-time audio/WebRTC callbacks
+  const peerIdRef = useRef<string>(freshPeerId());
+  const roleRef = useRef<RoleName>("NONE");
+  const rideCodeRef = useRef<string>("");
+  const hostLogicalIdRef = useRef<string | null>(null);
+  const callsignRef = useRef<string>(defaultTagRef.current);
+  const activeTabRef = useRef<AppTab>("RADIO");
+  const txModeRef = useRef<TxMode>("CONTINUOUS");
+  const isMutedRef = useRef<boolean>(false);
+  const forceMutedByHostRef = useRef<boolean>(false);
+  const isPttPressedRef = useRef<boolean>(false);
+  const voiceTargetRef = useRef<string>("ALL");
+  const dspRef = useRef<DspState>(dsp);
+
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const rawMicStreamRef = useRef<MediaStream | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const dspNodesRef = useRef<DspNodes | null>(null);
+  const localMeterSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const lastLocalSpeechAtRef = useRef<number>(0);
+
+  const peersRef = useRef<Map<string, PeerSession>>(new Map());
+  const rosterSnapshotRef = useRef<RosterItem[]>([]);
+  const discoveredRidesRef = useRef<Map<string, DiscoveredRide>>(new Map());
+  const rxAnalysersRef = useRef<
+    Map<
+      string,
+      {
+        source: MediaStreamAudioSourceNode;
+        analyser: AnalyserNode;
+        data: Uint8Array<ArrayBuffer>;
+        stream: MediaStream;
+      }
+    >
+  >(new Map());
+  const rxMeterRunningRef = useRef<boolean>(false);
+
+  const peerBrokerRef = useRef<PeerBroker | null>(null);
+  const dataConnsRef = useRef<Map<string, PeerDataConn>>(new Map());
+  const lanWsRef = useRef<WebSocket | null>(null);
+  const directHostWsRef = useRef<WebSocket | null>(null);
+  const pendingLanJoinRef = useRef<SignalEnvelope | null>(null);
+  const bcRef = useRef<BroadcastChannel | null>(null);
+  const lanBridgeRef = useRef<LanBridgeHandle | null>(null);
+
+  const msgSeqRef = useRef<number>(0);
+  const offlineSeqRef = useRef<number>(0);
+  const seenMsgIdsRef = useRef<Set<string>>(new Set());
+  const wakeLockRef = useRef<{ release: () => Promise<void>; addEventListener: (ev: string, cb: () => void) => void } | null>(null);
+
+  const statsTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const beaconTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const keepaliveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clientReconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const warnOverlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ringToneTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const remoteAudioBinRef = useRef<HTMLDivElement | null>(null);
+
+  dspRef.current = dsp;
+  roleRef.current = role;
+  rideCodeRef.current = rideCode;
+  activeTabRef.current = activeTab;
+  txModeRef.current = txMode;
+  isMutedRef.current = isMuted;
+  forceMutedByHostRef.current = forceMutedByHost;
+  isPttPressedRef.current = isPttPressed;
+  voiceTargetRef.current = voiceTarget;
+
+  const getCleanCallsign = useCallback(() => {
+    const raw = (callsignRef.current || "").trim().toUpperCase().replace(/[^A-Z0-9\-_ ]/g, "");
+    const clean = raw || defaultTagRef.current;
+    callsignRef.current = clean;
+    return clean;
+  }, []);
+
+  const ensureAudioContextUnlocked = useCallback(() => {
+    try {
+      if (!audioCtxRef.current) {
+        const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        audioCtxRef.current = new AC();
+      }
+      if (audioCtxRef.current.state === "suspended") {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+    } catch {}
+    return audioCtxRef.current;
+  }, []);
+
+  const addNotification = useCallback((message: string, isError = false) => {
+    const time = new Date().toTimeString().slice(0, 8);
+    const entry: AlertItem = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      message: message.toUpperCase(),
+      isError,
+      time
+    };
+    setNotifications((prev) => [entry, ...prev].slice(0, 50));
+    if (activeTabRef.current !== "ALERTS") {
+      setUnreadAlerts((n) => n + 1);
+    }
+  }, []);
+
+  const showBanner = useCallback(
+    (message: string, isError = true, logNotification = true) => {
+      if (logNotification) addNotification(message, isError);
+      setBanner({ message: message.toUpperCase(), isError });
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => setBanner(null), 3500);
+    },
+    [addNotification]
+  );
+
+  const hideBanner = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setBanner(null);
+  }, []);
+
+  const isLocallyTransmitting = useCallback(() => {
+    const localAllowed =
+      txModeRef.current === "CONTINUOUS" ? !isMutedRef.current : isPttPressedRef.current;
+    return localAllowed && !forceMutedByHostRef.current;
+  }, []);
+
+  const applyThemeAndMode = useCallback((nextTheme: ThemeName, nextMode: ThemeMode) => {
+    const t = THEMES.includes(nextTheme) ? nextTheme : "tactical";
+    const m: ThemeMode = nextMode === "light" ? "light" : "dark";
+    setTheme(t);
+    setMode(m);
+    document.documentElement.setAttribute("data-theme", t);
+    document.documentElement.setAttribute("data-mode", m);
+    const meta = document.getElementById("metaThemeColor");
+    if (meta) meta.setAttribute("content", THEME_COLORS[t][m]);
+    try {
+      localStorage.setItem("mototalkie_theme_style", t);
+      localStorage.setItem("mototalkie_theme_mode", m);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    applyThemeAndMode(theme, mode);
+  }, [applyThemeAndMode, theme, mode]);
+
+  const setAppTab = useCallback((tab: AppTab) => {
+    activeTabRef.current = tab;
+    setActiveTabState(tab);
+    if (tab === "CHAT") setUnreadChats(0);
+    if (tab === "ALERTS") setUnreadAlerts(0);
+  }, []);
+
+  const requestWakeLock = useCallback(async () => {
+    try {
+      const nav = navigator as Navigator & {
+        wakeLock?: { request: (type: string) => Promise<typeof wakeLockRef.current> };
+      };
+      if (nav.wakeLock && !wakeLockRef.current && roleRef.current !== "NONE") {
+        const wl = await nav.wakeLock.request("screen");
+        wakeLockRef.current = wl;
+        wl?.addEventListener("release", () => {
+          wakeLockRef.current = null;
+        });
+      }
+    } catch {}
+  }, []);
+
+  const releaseWakeLock = useCallback(() => {
+    if (wakeLockRef.current) {
+      wakeLockRef.current.release().catch(() => {});
+      wakeLockRef.current = null;
+    }
+  }, []);
+
+  const playWarningSiren = useCallback(() => {
+    const ctx = ensureAudioContextUnlocked();
+    playRadioBeep(ctx, 880, 0.12);
+    setTimeout(() => playRadioBeep(ctx, 1320, 0.14), 140);
+    setTimeout(() => playRadioBeep(ctx, 880, 0.12), 300);
+    setWarnFlashAnim(false);
+    setTimeout(() => setWarnFlashAnim(true), 10);
+    setWarnVisible(true);
+    if (warnOverlayTimerRef.current) clearTimeout(warnOverlayTimerRef.current);
+    warnOverlayTimerRef.current = setTimeout(() => setWarnVisible(false), 3200);
+  }, [ensureAudioContextUnlocked]);
+
+  const stopRingToneLoop = useCallback(() => {
+    if (ringToneTimerRef.current) {
+      clearInterval(ringToneTimerRef.current);
+      ringToneTimerRef.current = null;
+    }
+  }, []);
+
+  const startRingToneLoop = useCallback(() => {
+    stopRingToneLoop();
+    const chirp = () => {
+      const ctx = ensureAudioContextUnlocked();
+      playRadioBeep(ctx, 1180, 0.09);
+      setTimeout(() => playRadioBeep(ctx, 1520, 0.11), 110);
+    };
+    chirp();
+    ringToneTimerRef.current = setInterval(chirp, 1600);
+  }, [ensureAudioContextUnlocked, stopRingToneLoop]);
+
+  const renderRoster = useCallback(() => {
+    const peers = peersRef.current;
+    const myId = peerIdRef.current;
+    const mySign = getCleanCallsign();
+
+    if (roleRef.current === "CLIENT" && rosterSnapshotRef.current.length > 0) {
+      const items = rosterSnapshotRef.current;
+      setStatNodes(items.length);
+      setRosterCards(
+        items.map((item) => {
+          const p = peers.get(item.peerId) || (item.role === "HOST" ? peers.get("OFFLINE-HOST") : undefined);
+          const isMe = item.peerId === myId;
+          return {
+            peerId: item.peerId,
+            callsign: item.callsign,
+            role: item.role,
+            connected: isMe || Boolean(p && p.connected),
+            mutedByHost: Boolean(p ? p.mutedByHost : item.mutedByHost),
+            selfMuted: isMe ? !isLocallyTransmitting() : Boolean(p ? p.selfMuted : item.muted),
+            canVoiceSelect: Boolean(!isMe && p)
+          };
+        })
+      );
+      return;
+    }
+
+    const list: PeerCardView[] = [
+      {
+        peerId: myId,
+        callsign: mySign,
+        role: roleRef.current,
+        connected: true,
+        mutedByHost: false,
+        selfMuted: !isLocallyTransmitting(),
+        canVoiceSelect: false
+      }
+    ];
+    peers.forEach((p) => {
+      list.push({
+        peerId: p.peerId,
+        callsign: p.callsign,
+        role: p.role,
+        connected: p.connected,
+        mutedByHost: p.mutedByHost,
+        selfMuted: p.selfMuted,
+        canVoiceSelect: true
+      });
+    });
+    setStatNodes(1 + peers.size);
+    setRosterCards(list);
+  }, [getCleanCallsign, isLocallyTransmitting]);
+
+  const sendSignal = useCallback(
+    (packet: SignalEnvelope) => {
+      const envelope: SignalEnvelope = {
+        ...packet,
+        from: peerIdRef.current,
+        callsign: getCleanCallsign(),
+        msgId: packet.msgId || `${peerIdRef.current}-${++msgSeqRef.current}`,
+        ts: packet.ts || Date.now()
+      };
+
+      const raw = JSON.stringify(envelope);
+      let sentDirectDc = false;
+      if (envelope.to && peersRef.current.has(envelope.to)) {
+        const targetPeer = peersRef.current.get(envelope.to);
+        if (targetPeer?.dc && targetPeer.dc.readyState === "open") {
+          try {
+            targetPeer.dc.send(raw);
+            sentDirectDc = true;
+          } catch {}
+        }
+      }
+      if (!sentDirectDc && roleRef.current === "CLIENT") {
+        const hostPeer =
+          (hostLogicalIdRef.current ? peersRef.current.get(hostLogicalIdRef.current) : undefined) ||
+          peersRef.current.get("OFFLINE-HOST");
+        if (hostPeer?.dc && hostPeer.dc.readyState === "open") {
+          try {
+            hostPeer.dc.send(raw);
+          } catch {}
+        }
+      }
+
+      if (lanWsRef.current && lanWsRef.current.readyState === WebSocket.OPEN) {
+        try {
+          lanWsRef.current.send(raw);
+        } catch {}
+      }
+      if (directHostWsRef.current && directHostWsRef.current.readyState === WebSocket.OPEN) {
+        try {
+          directHostWsRef.current.send(raw);
+        } catch {}
+      }
+
+      // Send via native UDP/LAN broadcast (Android/iOS/Windows zero-internet Wi-Fi/Hotspot)
+      lanBridgeRef.current?.send(envelope).catch(() => {});
+
+      if (envelope.to && dataConnsRef.current.has(envelope.to)) {
+        const dc = dataConnsRef.current.get(envelope.to);
+        if (dc && dc.open) {
+          try { dc.send(envelope); } catch {}
+        }
+      } else if (roleRef.current === "CLIENT") {
+        const hc =
+          dataConnsRef.current.get(hostBrokerIdForCode(rideCodeRef.current)) ||
+          dataConnsRef.current.values().next().value;
+        if (hc && hc.open) {
+          try { hc.send(envelope); } catch {}
+        }
+      } else if (!envelope.to || envelope.to === "ALL") {
+        dataConnsRef.current.forEach((c) => {
+          if (c && c.open) {
+            try { c.send(envelope); } catch {}
+          }
+        });
+      }
+
+      if (bcRef.current) {
+        try { bcRef.current.postMessage(envelope); } catch {}
+      }
+      try {
+        localStorage.setItem(CHANNEL_NAME, raw);
+      } catch {}
+    },
+    [getCleanCallsign]
+  );
+
+  const buildRosterSnapshot = useCallback((): RosterItem[] => {
+    const snapshot: RosterItem[] = [
+      {
+        peerId: peerIdRef.current,
+        callsign: getCleanCallsign(),
+        role: "HOST",
+        muted: !isLocallyTransmitting(),
+        mutedByHost: false
+      }
+    ];
+    peersRef.current.forEach((p) => {
+      snapshot.push({
+        peerId: p.peerId,
+        callsign: p.callsign,
+        role: "UNIT",
+        muted: p.mutedByHost || p.selfMuted,
+        mutedByHost: Boolean(p.mutedByHost)
+      });
+    });
+    return snapshot;
+  }, [getCleanCallsign, isLocallyTransmitting]);
+
+  const broadcastRosterSync = useCallback(() => {
+    if (roleRef.current !== "HOST") return;
+    const snapshot = buildRosterSnapshot();
+    rosterSnapshotRef.current = snapshot;
+    peersRef.current.forEach((p) => {
+      sendSignal({
+        type: "ROSTER_SYNC",
+        to: p.peerId,
+        rideCode: rideCodeRef.current || "OFFLINE",
+        roster: snapshot
+      });
+    });
+  }, [buildRosterSnapshot, sendSignal]);
+
+  const applyRemoteEchoDucking = useCallback(
+    (isLocalSpeakingNow: boolean) => {
+      const duckVol = !dspRef.current.echoGuard
+        ? 1.0
+        : txModeRef.current === "PTT" && isPttPressedRef.current
+        ? 0.12
+        : isLocalSpeakingNow && isLocallyTransmitting()
+        ? 0.22
+        : 1.0;
+
+      peersRef.current.forEach((peer) => {
+        if (peer.audioEl && !peer.mutedByHost) {
+          peer.audioEl.volume = duckVol;
+        }
+      });
+    },
+    [isLocallyTransmitting]
+  );
+
+  const applyMicrophoneGate = useCallback(() => {
+    const shouldTransmit = isLocallyTransmitting();
+    if (rawMicStreamRef.current) {
+      rawMicStreamRef.current.getAudioTracks().forEach((t) => {
+        t.enabled = shouldTransmit;
+      });
+    }
+    if (localStreamRef.current) {
+      localStreamRef.current.getAudioTracks().forEach((t) => {
+        t.enabled = shouldTransmit;
+      });
+    }
+    applyRemoteEchoDucking(txModeRef.current === "PTT" && isPttPressedRef.current);
+    renderRoster();
+  }, [applyRemoteEchoDucking, isLocallyTransmitting, renderRoster]);
+
+  const cleanupDspNodes = useCallback(() => {
+    if (dspNodesRef.current) {
+      destroyDspGraph(dspNodesRef.current);
+      dspNodesRef.current = null;
+    }
+  }, []);
+
+  const buildOutgoingStream = useCallback(() => {
+    cleanupDspNodes();
+    if (!rawMicStreamRef.current) return null;
+    if (!shouldApplyDspTo(dspRef.current, "TX")) {
+      localStreamRef.current = rawMicStreamRef.current;
+      return localStreamRef.current;
+    }
+    try {
+      const ctx = ensureAudioContextUnlocked();
+      if (!ctx) {
+        localStreamRef.current = rawMicStreamRef.current;
+        return localStreamRef.current;
+      }
+      dspNodesRef.current = createRadioDspGraph(
+        ctx,
+        rawMicStreamRef.current,
+        "TX",
+        dspRef.current,
+        isLocallyTransmitting()
+      );
+      localStreamRef.current = dspNodesRef.current.dest.stream;
+      return localStreamRef.current;
+    } catch {
+      localStreamRef.current = rawMicStreamRef.current;
+      return localStreamRef.current;
+    }
+  }, [cleanupDspNodes, ensureAudioContextUnlocked, isLocallyTransmitting]);
+
+  const applyRxDspPipeline = useCallback(
+    (session: PeerSession) => {
+      if (!session || !session.rawRxStream || !session.audioEl) return;
+      const wantRx = shouldApplyDspTo(dspRef.current, "RX");
+      if (wantRx) {
+        if (session.rxDspNodes) {
+          applyDspParamsToGraph(audioCtxRef.current, session.rxDspNodes, dspRef.current, true);
+        } else {
+          try {
+            const ctx = ensureAudioContextUnlocked();
+            if (ctx) {
+              session.rxDspNodes = createRadioDspGraph(ctx, session.rawRxStream, "RX", dspRef.current, true);
+              session.audioEl.srcObject = session.rxDspNodes.dest.stream;
+              session.audioEl.play().catch(() => {});
+            }
+          } catch {
+            session.audioEl.srcObject = session.rawRxStream;
+          }
+        }
+      } else {
+        if (session.rxDspNodes) {
+          destroyDspGraph(session.rxDspNodes);
+          session.rxDspNodes = null;
+        }
+        if (session.audioEl.srcObject !== session.rawRxStream) {
+          session.audioEl.srcObject = session.rawRxStream;
+          session.audioEl.play().catch(() => {});
+        }
+      }
+    },
+    [ensureAudioContextUnlocked]
+  );
+
+  const syncOutgoingTrackToPeers = useCallback(() => {
+    const stream = buildOutgoingStream();
+    const activeTrack = stream ? stream.getAudioTracks()[0] : null;
+    const transmitting = isLocallyTransmitting();
+    if (rawMicStreamRef.current) {
+      rawMicStreamRef.current.getAudioTracks().forEach((t) => {
+        t.enabled = transmitting;
+      });
+    }
+    if (localStreamRef.current) {
+      localStreamRef.current.getAudioTracks().forEach((t) => {
+        t.enabled = transmitting;
+      });
+    }
+    peersRef.current.forEach((peer, peerId) => {
+      const sender = peer.pc.getSenders().find((s) => !s.track || s.track.kind === "audio");
+      if (!sender) return;
+      const allowed = voiceTargetRef.current === "ALL" || voiceTargetRef.current === peerId;
+      sender.replaceTrack(allowed && activeTrack ? activeTrack : null).catch(() => {});
+    });
+  }, [buildOutgoingStream, isLocallyTransmitting]);
+
+  const refreshOverallConnectionStatus = useCallback(() => {
+    let anyConnected = false;
+    let anySyncing = false;
+    peersRef.current.forEach((p) => {
+      const s = p.pc.iceConnectionState;
+      if (s === "connected" || s === "completed") anyConnected = true;
+      else if (s === "new" || s === "checking" || s === "disconnected") anySyncing = true;
+    });
+
+    if (anyConnected) {
+      setStatusKind("linked");
+      setStatusText("LINKED");
+      if (!statsTimerRef.current) {
+        statsTimerRef.current = setInterval(async () => {
+          let bestRtt: number | null = null;
+          for (const peer of peersRef.current.values()) {
+            if (!peer.connected) continue;
+            try {
+              const stats = await peer.pc.getStats();
+              stats.forEach((report) => {
+                if (
+                  report.type === "candidate-pair" &&
+                  report.state === "succeeded" &&
+                  typeof report.currentRoundTripTime === "number"
+                ) {
+                  const ms = Math.round(report.currentRoundTripTime * 1000);
+                  if (bestRtt === null || ms < bestRtt) bestRtt = ms;
+                }
+              });
+            } catch {}
+          }
+          setStatRtt(bestRtt !== null ? `${bestRtt}ms` : "--ms");
+        }, 1500);
+      }
+    } else if (anySyncing) {
+      setStatusKind("syncing");
+      setStatusText("SYNCING");
+    } else if (roleRef.current === "HOST") {
+      setStatusKind("tx");
+      setStatusText("TX LIVE");
+    } else if (roleRef.current === "CLIENT") {
+      setStatusKind("linking");
+      setStatusText("LINKING");
+    } else {
+      setStatusKind("ready");
+      setStatusText("READY");
+    }
+  }, []);
+
+  const refreshAudioDevices = useCallback(
+    async (requestPermissionFirst = false) => {
+      try {
+        if (requestPermissionFirst && navigator.mediaDevices?.getUserMedia) {
+          const temp = await navigator.mediaDevices.getUserMedia({ audio: true });
+          temp.getTracks().forEach((t) => t.stop());
+        }
+        if (!navigator.mediaDevices?.enumerateDevices) return;
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const inputs = devices
+          .filter((d) => d.kind === "audioinput")
+          .map((d, idx) => ({
+            deviceId: d.deviceId,
+            label: "MIC: " + (d.label || `CH-${idx + 1}`).toUpperCase()
+          }));
+        const outputs = devices
+          .filter((d) => d.kind === "audiooutput")
+          .map((d, idx) => ({
+            deviceId: d.deviceId,
+            label: "OUT: " + (d.label || `SPK-${idx + 1}`).toUpperCase()
+          }));
+        setAudioInputs(inputs);
+        setAudioOutputs(outputs);
+        const testAudio = document.createElement("audio") as HTMLAudioElement & {
+          setSinkId?: (id: string) => Promise<void>;
+        };
+        setSupportsSinkId(outputs.length > 0 && typeof testAudio.setSinkId === "function");
+      } catch {
+        showBanner("HW SCAN ERR", true);
+      }
+    },
+    [showBanner]
+  );
+
+  const applyOutputRoutingToElement = useCallback(
+    async (audioEl: HTMLAudioElement, explicitSinkId?: string) => {
+      const sinkId = explicitSinkId ?? selectedSpeakerId;
+      const found = audioOutputs.find((o) => o.deviceId === sinkId);
+      const rawLabel = found ? found.label.replace("OUT: ", "") : "BT";
+      setActiveSpeakerLabel(rawLabel.slice(0, 10));
+      const elWithSink = audioEl as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
+      if (sinkId && typeof elWithSink.setSinkId === "function") {
+        try {
+          await elWithSink.setSinkId(sinkId);
+        } catch {}
+      }
+    },
+    [audioOutputs, selectedSpeakerId]
+  );
+
+  const registerRxAnalyser = useCallback(
+    (peerId: string, stream: MediaStream) => {
+      try {
+        const ctx = ensureAudioContextUnlocked();
+        if (!ctx) return;
+        const prev = rxAnalysersRef.current.get(peerId);
+        if (prev?.source) {
+          try { prev.source.disconnect(); } catch {}
+        }
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        rxAnalysersRef.current.set(peerId, {
+          source,
+          analyser,
+          data: new Uint8Array(analyser.frequencyBinCount) as Uint8Array<ArrayBuffer>,
+          stream
+        });
+
+        if (!rxMeterRunningRef.current) {
+          rxMeterRunningRef.current = true;
+          const tick = () => {
+            if (rxAnalysersRef.current.size === 0) {
+              setRxLevel(0);
+              rxMeterRunningRef.current = false;
+              return;
+            }
+            let maxPct = 0;
+            rxAnalysersRef.current.forEach((entry, id) => {
+              if (!entry.stream.active) {
+                try { entry.source.disconnect(); } catch {}
+                rxAnalysersRef.current.delete(id);
+                return;
+              }
+              entry.analyser.getByteFrequencyData(entry.data);
+              let sum = 0;
+              for (let i = 0; i < entry.data.length; i++) sum += entry.data[i];
+              const pct = Math.min(100, Math.round((sum / entry.data.length / 85) * 100));
+              if (pct > maxPct) maxPct = pct;
+
+              const peer = peersRef.current.get(id);
+              if (peer && !peer.mutedByHost) {
+                const nowTs = Date.now();
+                const curDsp = dspRef.current;
+                const effGate = Math.max(curDsp.gate, curDsp.voiceNc ? 9 : 0);
+                if (pct >= Math.max(8, effGate)) {
+                  peer.lastRxSpeechAt = nowTs;
+                  peer.rxCarrierActive = true;
+                } else if (peer.rxCarrierActive && nowTs - peer.lastRxSpeechAt > 380) {
+                  peer.rxCarrierActive = false;
+                  if (curDsp.squelchTail && (curDsp.scope === "RX" || curDsp.scope === "BOTH")) {
+                    playSquelchTail(audioCtxRef.current, curDsp.preset, true);
+                  }
+                }
+                if (peer.rxDspNodes && audioCtxRef.current) {
+                  const rxGateOpen =
+                    effGate <= 0 || pct >= effGate || nowTs - peer.lastRxSpeechAt < 340;
+                  peer.rxDspNodes.gateGain.gain.setTargetAtTime(
+                    rxGateOpen ? 1.0 : 0.02,
+                    audioCtxRef.current.currentTime,
+                    rxGateOpen ? 0.015 : 0.06
+                  );
+                  const rxNoiseTarget = rxGateOpen ? (curDsp.noise / 100) * 0.28 : 0.0;
+                  peer.rxDspNodes.noiseGain.gain.setTargetAtTime(
+                    rxNoiseTarget,
+                    audioCtxRef.current.currentTime,
+                    0.03
+                  );
+                }
+              }
+            });
+            setRxLevel(maxPct);
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        }
+      } catch {}
+    },
+    [ensureAudioContextUnlocked]
+  );
+
+  const startLocalAudioMeter = useCallback(
+    (stream: MediaStream) => {
+      try {
+        const ctx = ensureAudioContextUnlocked();
+        if (!ctx) return;
+        if (localMeterSourceRef.current) {
+          try { localMeterSourceRef.current.disconnect(); } catch {}
+          localMeterSourceRef.current = null;
+        }
+        const source = ctx.createMediaStreamSource(stream);
+        localMeterSourceRef.current = source;
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        const tick = () => {
+          if (!stream.active || rawMicStreamRef.current !== stream) {
+            setTxLevel(0);
+            return;
+          }
+          analyser.getByteFrequencyData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) sum += data[i];
+          const rawPct = Math.min(100, Math.round((sum / data.length / 85) * 100));
+          const txLive = isLocallyTransmitting();
+          setTxLevel(txLive ? rawPct : 0);
+
+          const curDsp = dspRef.current;
+          const effGate = Math.max(curDsp.gate, curDsp.voiceNc ? 9 : 0);
+          if (rawPct > Math.max(18, effGate)) lastLocalSpeechAtRef.current = Date.now();
+          if (dspNodesRef.current && audioCtxRef.current) {
+            const gateOpen =
+              effGate <= 0 || rawPct >= effGate || Date.now() - lastLocalSpeechAtRef.current < 280;
+            dspNodesRef.current.gateGain.gain.setTargetAtTime(
+              gateOpen ? 1.0 : 0.03,
+              audioCtxRef.current.currentTime,
+              gateOpen ? 0.015 : 0.06
+            );
+            const noiseTarget =
+              txLive && (gateOpen || txModeRef.current === "PTT") ? (curDsp.noise / 100) * 0.28 : 0.0;
+            dspNodesRef.current.noiseGain.gain.setTargetAtTime(
+              noiseTarget,
+              audioCtxRef.current.currentTime,
+              0.03
+            );
+          }
+          applyRemoteEchoDucking(Date.now() - lastLocalSpeechAtRef.current < 350);
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      } catch {}
+    },
+    [applyRemoteEchoDucking, ensureAudioContextUnlocked, isLocallyTransmitting]
+  );
+
+  const captureLocalMicrophone = useCallback(
+    async (overrideMicId?: string) => {
+      ensureAudioContextUnlocked();
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("HTTPS OR NATIVE MIC REQUIRED");
+      if (rawMicStreamRef.current) {
+        rawMicStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+      const micId = overrideMicId ?? selectedMicId;
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          deviceId: micId ? { exact: micId } : undefined,
+          echoCancellation: { ideal: true },
+          noiseSuppression: { ideal: true },
+          autoGainControl: { ideal: true },
+          channelCount: { ideal: 1 }
+        },
+        video: false
+      });
+      rawMicStreamRef.current = stream;
+      buildOutgoingStream();
+      await refreshAudioDevices(false);
+      const trackLabel = stream.getAudioTracks()[0]?.label || "BT-MIC";
+      setActiveMicLabel(trackLabel.toUpperCase().slice(0, 10));
+      applyMicrophoneGate();
+      startLocalAudioMeter(stream);
+    },
+    [
+      applyMicrophoneGate,
+      buildOutgoingStream,
+      ensureAudioContextUnlocked,
+      refreshAudioDevices,
+      selectedMicId,
+      startLocalAudioMeter
+    ]
+  );
+
+  const handleIncomingSignalRef = useRef<(msg: SignalEnvelope) => Promise<void>>(async () => {});
+
+  const handlePeerDataPacket = useCallback(
+    (msg: SignalEnvelope, fallbackPeerId: string) => {
+      if (!msg || msg.type !== "CHAT_MSG") return;
+      if (msg.msgId) {
+        if (seenMsgIdsRef.current.has(msg.msgId)) return;
+        seenMsgIdsRef.current.add(msg.msgId);
+      }
+      const isPrivate = Boolean(msg.to && msg.to !== "ALL");
+      if (isPrivate && msg.to !== peerIdRef.current) return;
+      const senderName =
+        msg.callsign || peersRef.current.get(msg.from || fallbackPeerId)?.callsign || "RIDER";
+      const text = String(msg.text || "");
+      const isQuickCard = Boolean(msg.isCard);
+
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: msg.msgId || `${Date.now()}-${Math.random()}`,
+          senderName,
+          text,
+          isPrivate,
+          isMe: false,
+          isQuickCard
+        }
+      ]);
+
+      playRadioBeep(audioCtxRef.current, isPrivate ? 1480 : 1220, 0.05);
+
+      const isUrgentCard =
+        isQuickCard && ["HAZARD AHEAD", "PULL OVER", "FUEL LOW"].includes(text.toUpperCase());
+
+      if (activeTabRef.current !== "CHAT") {
+        setUnreadChats((c) => c + 1);
+        showBanner(`${isPrivate ? "DM " : ""}${senderName}: ${text}`, isUrgentCard);
+      }
+
+      dispatchAppNotification(lanBridgeRef.current, {
+        kind: isUrgentCard ? "ALERT" : "CHAT",
+        title: isUrgentCard
+          ? `TACTICAL ALERT • ${senderName}`
+          : `${isPrivate ? "DM" : "SQUAD"} • ${senderName}`,
+        body: isQuickCard ? `[${text}]` : text,
+        callsign: senderName,
+        rideCode: rideCodeRef.current,
+        onlyWhenBackground: !isUrgentCard
+      }).catch(() => {});
+    },
+    [showBanner]
+  );
+
+  const attachDataChannel = useCallback(
+    (session: PeerSession, dc: RTCDataChannel) => {
+      session.dc = dc;
+      dc.onopen = () => {
+        if (roleRef.current === "HOST") {
+          sendSignal({
+            type: "ROSTER_SYNC",
+            to: session.peerId,
+            rideCode: rideCodeRef.current || "OFFLINE",
+            roster: buildRosterSnapshot()
+          });
+        }
+      };
+      dc.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data) as SignalEnvelope;
+          if (msg && msg.type && msg.type !== "CHAT_MSG") {
+            handleIncomingSignalRef.current(msg);
+          } else {
+            handlePeerDataPacket(msg, session.peerId);
+          }
+        } catch {}
+      };
+    },
+    [buildRosterSnapshot, handlePeerDataPacket, sendSignal]
+  );
+
+  const removePeerSession = useCallback(
+    (remotePeerId: string) => {
+      const session = peersRef.current.get(remotePeerId);
+      if (!session) return;
+      if (session.iceRestartTimer) clearTimeout(session.iceRestartTimer);
+      const rxEntry = rxAnalysersRef.current.get(remotePeerId);
+      if (rxEntry?.source) {
+        try { rxEntry.source.disconnect(); } catch {}
+      }
+      rxAnalysersRef.current.delete(remotePeerId);
+      if (session.rxDspNodes) {
+        destroyDspGraph(session.rxDspNodes);
+        session.rxDspNodes = null;
+      }
+      try { session.dc?.close(); } catch {}
+      try { session.pc.close(); } catch {}
+      session.rawRxAudioEl.srcObject = null;
+      session.rawRxAudioEl.remove();
+      session.audioEl.srcObject = null;
+      session.audioEl.remove();
+      peersRef.current.delete(remotePeerId);
+      if (voiceTargetRef.current === remotePeerId) {
+        setVoiceTargetState("ALL");
+      }
+      refreshOverallConnectionStatus();
+      renderRoster();
+    },
+    [refreshOverallConnectionStatus, renderRoster]
+  );
+
+  const initiateOfferToPeer = useCallback(
+    async (targetPeerId: string, iceRestart = false) => {
+      const session = peersRef.current.get(targetPeerId);
+      if (!session || session.pc.signalingState === "closed") return;
+      try {
+        if (!session.dc && !iceRestart) {
+          attachDataChannel(session, session.pc.createDataChannel("mototalkie-chat"));
+        }
+        const offer = await session.pc.createOffer({
+          offerToReceiveAudio: true,
+          offerToReceiveVideo: false,
+          iceRestart
+        });
+        offer.sdp = tuneSdpForOpusVoice(offer.sdp || "");
+        await session.pc.setLocalDescription(offer);
+        sendSignal({
+          type: "OFFER",
+          to: targetPeerId,
+          rideCode: rideCodeRef.current,
+          sdp: session.pc.localDescription?.sdp
+        });
+      } catch {}
+    },
+    [attachDataChannel, sendSignal]
+  );
+
+  const getOrCreatePeerSession = useCallback(
+    (
+      remotePeerId: string,
+      remoteCallsign?: string,
+      remoteRole?: string,
+      options: { offlineOnly?: boolean; isManualOffline?: boolean } = {}
+    ): PeerSession => {
+      if (peersRef.current.has(remotePeerId)) {
+        const existing = peersRef.current.get(remotePeerId)!;
+        if (remoteCallsign) existing.callsign = remoteCallsign;
+        if (remoteRole) existing.role = remoteRole;
+        existing.lastSeen = Date.now();
+        return existing;
+      }
+
+      const rtcConfig = options.offlineOnly ? RTC_CONFIG_OFFLINE_ONLY : RTC_CONFIG_LOCAL_AND_STUN;
+      const pc = new RTCPeerConnection(rtcConfig);
+
+      if (localStreamRef.current) {
+        const track = localStreamRef.current.getAudioTracks()[0];
+        if (track) {
+          const sender = pc.addTrack(track, localStreamRef.current);
+          if (voiceTargetRef.current !== "ALL" && voiceTargetRef.current !== remotePeerId) {
+            sender.replaceTrack(null).catch(() => {});
+          }
+        }
+      }
+
+      const rawRxAudioEl = document.createElement("audio");
+      rawRxAudioEl.autoplay = true;
+      rawRxAudioEl.setAttribute("playsinline", "true");
+      rawRxAudioEl.muted = true;
+      rawRxAudioEl.volume = 0;
+
+      const audioEl = document.createElement("audio");
+      audioEl.autoplay = true;
+      audioEl.setAttribute("playsinline", "true");
+      audioEl.volume = 1.0;
+
+      if (remoteAudioBinRef.current) {
+        remoteAudioBinRef.current.appendChild(rawRxAudioEl);
+        remoteAudioBinRef.current.appendChild(audioEl);
+      }
+
+      const session: PeerSession = {
+        peerId: remotePeerId,
+        callsign: remoteCallsign || remotePeerId,
+        role: remoteRole || "UNIT",
+        pc,
+        dc: null,
+        pendingIce: [],
+        remoteDescSet: false,
+        mutedByHost: false,
+        selfMuted: false,
+        connected: false,
+        isManualOffline: Boolean(options.isManualOffline),
+        rawRxAudioEl,
+        rawRxStream: null,
+        rxDspNodes: null,
+        lastRxSpeechAt: 0,
+        rxCarrierActive: false,
+        audioEl,
+        iceRestartTimer: null,
+        lastSeen: Date.now()
+      };
+
+      pc.ondatachannel = (ev) => {
+        if (ev.channel?.label === "mototalkie-chat") attachDataChannel(session, ev.channel);
+      };
+
+      pc.onicecandidate = (event) => {
+        if (event.candidate && !session.isManualOffline) {
+          sendSignal({
+            type: "ICE_CANDIDATE",
+            to: remotePeerId,
+            rideCode: rideCodeRef.current,
+            candidate: event.candidate.toJSON()
+          });
+        }
+      };
+
+      pc.ontrack = async (event) => {
+        if (event.track && event.track.kind !== "audio") return;
+        if (event.track) event.track.enabled = !session.mutedByHost;
+        const remoteStream =
+          event.streams && event.streams[0] ? event.streams[0] : new MediaStream([event.track]);
+        session.rawRxStream = remoteStream;
+        if (session.rawRxAudioEl.srcObject !== remoteStream) {
+          session.rawRxAudioEl.srcObject = remoteStream;
+        }
+        session.rawRxAudioEl.play().catch(() => {});
+        applyRxDspPipeline(session);
+        audioEl.muted = Boolean(session.mutedByHost);
+        if (session.mutedByHost) audioEl.volume = 0;
+        await applyOutputRoutingToElement(audioEl);
+        try {
+          await audioEl.play();
+        } catch {
+          showBanner("TAP SCREEN TO UNLOCK RX AUDIO", false);
+        }
+        registerRxAnalyser(remotePeerId, remoteStream);
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        const s = pc.iceConnectionState;
+        const prevConnected = session.connected;
+        session.connected = s === "connected" || s === "completed";
+        session.lastSeen = Date.now();
+        if (session.connected && !prevConnected) {
+          playRadioBeep(audioCtxRef.current, 1450, 0.06);
+        }
+        refreshOverallConnectionStatus();
+        renderRoster();
+
+        if (session.iceRestartTimer) {
+          clearTimeout(session.iceRestartTimer);
+          session.iceRestartTimer = null;
+        }
+        const shouldInitiateRestart =
+          !session.isManualOffline &&
+          (roleRef.current === "HOST" ||
+            (roleRef.current === "CLIENT" && session.role !== "HOST" && peerIdRef.current < remotePeerId));
+        if ((s === "disconnected" || s === "failed") && shouldInitiateRestart) {
+          session.iceRestartTimer = setTimeout(() => {
+            const current = peersRef.current.get(remotePeerId);
+            if (!current) return;
+            const curState = current.pc.iceConnectionState;
+            if (curState === "disconnected" || curState === "failed") {
+              initiateOfferToPeer(remotePeerId, true);
+            }
+          }, s === "failed" ? 800 : 2500);
+        }
+      };
+
+      peersRef.current.set(remotePeerId, session);
+      renderRoster();
+      return session;
+    },
+    [
+      applyOutputRoutingToElement,
+      applyRxDspPipeline,
+      attachDataChannel,
+      initiateOfferToPeer,
+      refreshOverallConnectionStatus,
+      registerRxAnalyser,
+      renderRoster,
+      sendSignal,
+      showBanner
+    ]
+  );
+
+  const drainPendingIce = useCallback(async (session: PeerSession) => {
+    if (!session.remoteDescSet || session.pendingIce.length === 0) return;
+    while (session.pendingIce.length > 0) {
+      const cand = session.pendingIce.shift();
+      if (!cand) continue;
+      try {
+        await session.pc.addIceCandidate(new RTCIceCandidate(cand));
+      } catch {}
+    }
+  }, []);
+
+  const destroyPeerBroker = useCallback(() => {
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    if (clientReconnectTimerRef.current) {
+      clearTimeout(clientReconnectTimerRef.current);
+      clientReconnectTimerRef.current = null;
+    }
+    if (keepaliveTimerRef.current) {
+      clearInterval(keepaliveTimerRef.current);
+      keepaliveTimerRef.current = null;
+    }
+    dataConnsRef.current.forEach((c) => {
+      try { c.close(); } catch {}
+    });
+    dataConnsRef.current.clear();
+    if (peerBrokerRef.current) {
+      try { peerBrokerRef.current.destroy(); } catch {}
+      peerBrokerRef.current = null;
+    }
+  }, []);
+
+  const disconnectRide = useCallback(
+    (notifyPeers = true) => {
+      playRadioBeep(audioCtxRef.current, 650, 0.08);
+      const wasHost = roleRef.current === "HOST";
+
+      if (notifyPeers && rideCodeRef.current) {
+        if (wasHost) {
+          peersRef.current.forEach((p) => {
+            if (!p.isManualOffline) {
+              sendSignal({
+                type: "HANGUP",
+                to: p.peerId,
+                rideCode: rideCodeRef.current,
+                reason: "HOST_CLOSED"
+              });
+            }
+          });
+        } else {
+          const targets = new Set<string>();
+          if (hostLogicalIdRef.current) targets.add(hostLogicalIdRef.current);
+          targets.add(hostBrokerIdForCode(rideCodeRef.current));
+          peersRef.current.forEach((p) => {
+            if (!p.isManualOffline) targets.add(p.peerId);
+          });
+          targets.forEach((toId) =>
+            sendSignal({
+              type: "HANGUP",
+              to: toId,
+              rideCode: rideCodeRef.current,
+              reason: "CLIENT_LEFT"
+            })
+          );
+        }
+      }
+
+      if (beaconTimerRef.current) {
+        clearInterval(beaconTimerRef.current);
+        beaconTimerRef.current = null;
+      }
+      if (statsTimerRef.current) {
+        clearInterval(statsTimerRef.current);
+        statsTimerRef.current = null;
+      }
+      stopRingToneLoop();
+      setIncomingCall(null);
+      releaseWakeLock();
+
+      if (directHostWsRef.current) {
+        try { directHostWsRef.current.close(); } catch {}
+        directHostWsRef.current = null;
+      }
+
+      peersRef.current.forEach((p) => {
+        if (p.iceRestartTimer) clearTimeout(p.iceRestartTimer);
+        if (p.rxDspNodes) destroyDspGraph(p.rxDspNodes);
+        try { p.dc?.close(); } catch {}
+        try { p.pc.close(); } catch {}
+        p.rawRxAudioEl.srcObject = null;
+        p.rawRxAudioEl.remove();
+        p.audioEl.srcObject = null;
+        p.audioEl.remove();
+      });
+      peersRef.current.clear();
+      rxAnalysersRef.current.forEach((e) => {
+        try { e.source.disconnect(); } catch {}
+      });
+      rxAnalysersRef.current.clear();
+      rosterSnapshotRef.current = [];
+      destroyPeerBroker();
+
+      cleanupDspNodes();
+      if (localMeterSourceRef.current) {
+        try { localMeterSourceRef.current.disconnect(); } catch {}
+        localMeterSourceRef.current = null;
+      }
+      if (rawMicStreamRef.current) {
+        rawMicStreamRef.current.getTracks().forEach((t) => t.stop());
+        rawMicStreamRef.current = null;
+      }
+      localStreamRef.current = null;
+
+      if (!backgroundLanGuard) {
+        lanBridgeRef.current?.stop().catch(() => {});
+        setLanInfo((prev) => ({ ...prev, active: false }));
+      } else {
+        lanBridgeRef.current
+          ?.start({
+            mode: "STANDBY",
+            callsign: getCleanCallsign(),
+            peerId: peerIdRef.current,
+            rideCode: ""
+          })
+          .then((res) => setLanInfo({ active: true, lanIp: res.lanIp, wsPort: res.wsPort }))
+          .catch(() => {});
+      }
+
+      roleRef.current = "NONE";
+      rideCodeRef.current = "";
+      hostLogicalIdRef.current = null;
+      pendingLanJoinRef.current = null;
+      setRole("NONE");
+      setRideCode("");
+      setIsMuted(false);
+      setForceMutedByHost(false);
+      setIsPttPressed(false);
+      setTxModeState("CONTINUOUS");
+      setVoiceTargetState("ALL");
+      setUnreadChats(0);
+      setChatMessages([]);
+      setChatTarget("ALL");
+      setQrOpen(false);
+      setHostLocalAnswerToken("");
+      setClientLocalOfferToken("");
+      setRosterCards([]);
+      setStatNodes(0);
+      setStatRtt("--ms");
+      setTxLevel(0);
+      setRxLevel(0);
+      setStatusKind("ready");
+      setStatusText("READY");
+      setScreen("HOME");
+      setAppTab("RADIO");
+    },
+    [
+      backgroundLanGuard,
+      cleanupDspNodes,
+      destroyPeerBroker,
+      getCleanCallsign,
+      releaseWakeLock,
+      sendSignal,
+      setAppTab,
+      stopRingToneLoop
+    ]
+  );
+
+  const connectDirectHostWs = useCallback((lanIp: string, wsPort: number) => {
+    if (!lanIp || !wsPort) return;
+    const url = `ws://${lanIp}:${wsPort}`;
+    if (
+      directHostWsRef.current &&
+      (directHostWsRef.current.readyState === WebSocket.OPEN ||
+        directHostWsRef.current.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
+    }
+    try {
+      const ws = new WebSocket(url);
+      directHostWsRef.current = ws;
+      ws.onopen = () => {
+        if (directHostWsRef.current !== ws) return;
+        if (roleRef.current === "CLIENT" && pendingLanJoinRef.current && peersRef.current.size === 0) {
+          try {
+            ws.send(JSON.stringify({ ...pendingLanJoinRef.current, from: peerIdRef.current, callsign: getCleanCallsign() }));
+          } catch {}
+        }
+      };
+      ws.onmessage = (ev) => {
+        try {
+          handleIncomingSignalRef.current(JSON.parse(String(ev.data)) as SignalEnvelope);
+        } catch {}
+      };
+      ws.onclose = () => {
+        if (directHostWsRef.current === ws) directHostWsRef.current = null;
+      };
+      ws.onerror = () => {
+        try { ws.close(); } catch {}
+      };
+    } catch {}
+  }, [getCleanCallsign]);
+
+  const connectLocalLanWebSocket = useCallback(() => {
+    if (typeof window === "undefined") return;
+    if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return;
+    if (!isPrivateLanHost(window.location.hostname)) return;
+    if (
+      lanWsRef.current &&
+      (lanWsRef.current.readyState === WebSocket.OPEN ||
+        lanWsRef.current.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
+    }
+    try {
+      const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${wsProto}//${window.location.host}`);
+      lanWsRef.current = ws;
+      ws.onopen = () => {
+        if (lanWsRef.current !== ws) return;
+        if (roleRef.current === "HOST" && rideCodeRef.current) {
+          sendSignal({ type: "HOST_BEACON", rideCode: rideCodeRef.current });
+        } else if (roleRef.current === "CLIENT" && pendingLanJoinRef.current && peersRef.current.size === 0) {
+          sendSignal(pendingLanJoinRef.current);
+        }
+      };
+      ws.onmessage = (ev) => {
+        try {
+          handleIncomingSignalRef.current(JSON.parse(String(ev.data)) as SignalEnvelope);
+        } catch {}
+      };
+      ws.onclose = () => {
+        if (lanWsRef.current === ws) lanWsRef.current = null;
+      };
+      ws.onerror = () => {
+        try { ws.close(); } catch {}
+      };
+    } catch {}
+  }, [sendSignal]);
+
+  const pruneAndUpdateDiscoveredRides = useCallback(() => {
+    const now = Date.now();
+    for (const [id, ride] of discoveredRidesRef.current.entries()) {
+      if (now - ride.lastSeen > 5500) discoveredRidesRef.current.delete(id);
+    }
+    setDiscoveredRides(Array.from(discoveredRidesRef.current.values()));
+  }, []);
+
+  handleIncomingSignalRef.current = async (msg: SignalEnvelope) => {
+    if (!msg || !msg.type || msg.from === peerIdRef.current) return;
+    if (msg.msgId) {
+      if (seenMsgIdsRef.current.has(msg.msgId)) return;
+      seenMsgIdsRef.current.add(msg.msgId);
+      if (seenMsgIdsRef.current.size > 600) {
+        const first = seenMsgIdsRef.current.values().next().value;
+        if (first) seenMsgIdsRef.current.delete(first);
+      }
+    }
+    if (msg.type === "SIG_PING") return;
+
+    // Incoming offline call ring can wake up a rider on the same Wi-Fi/hotspot even on Standby!
+    if (msg.type === "CALL_RING") {
+      if (msg.to && msg.to !== "ALL" && msg.to !== peerIdRef.current) return;
+      const caller = String(msg.callsign || "RIDER");
+      const code = String(msg.rideCode || "");
+      setIncomingCall({
+        fromPeerId: String(msg.from || ""),
+        fromCallsign: caller,
+        rideCode: code,
+        ts: Date.now()
+      });
+      startRingToneLoop();
+      addNotification(`INCOMING CALL FROM ${caller}${code ? ` (CH ${code})` : ""}`, false);
+      dispatchAppNotification(lanBridgeRef.current, {
+        kind: "CALL",
+        title: `INCOMING RADIO CALL • ${caller}`,
+        body: code ? `Tap to join CH ${code} on local Wi-Fi/Hotspot` : "Tap to answer Moto Talkie call",
+        callsign: caller,
+        rideCode: code,
+        onlyWhenBackground: false
+      }).catch(() => {});
+      return;
+    }
+
+    if (msg.type === "CALL_DECLINE" && (!msg.to || msg.to === peerIdRef.current)) {
+      showBanner(`${msg.callsign || "RIDER"} DECLINED CALL`, true);
+      return;
+    }
+
+    if (msg.type === "CALL_ACCEPT" && (!msg.to || msg.to === peerIdRef.current)) {
+      showBanner(`${msg.callsign || "RIDER"} ACCEPTED CALL`, false);
+      return;
+    }
+
+    if (msg.type === "HOST_BEACON" && (roleRef.current === "CLIENT" || roleRef.current === "NONE")) {
+      if (msg.from && msg.rideCode) {
+        discoveredRidesRef.current.set(msg.from, {
+          hostId: msg.from,
+          callsign: msg.callsign || "HOST",
+          rideCode: msg.rideCode,
+          lastSeen: Date.now(),
+          source: msg.lanIp ? "LAN_UDP" : "LAN_WS"
+        });
+        if (msg.lanIp && msg.wsPort && roleRef.current === "CLIENT" && rideCodeRef.current === msg.rideCode) {
+          connectDirectHostWs(String(msg.lanIp), Number(msg.wsPort));
+        }
+        pruneAndUpdateDiscoveredRides();
+      }
+      return;
+    }
+
+    const isTargetedToHost =
+      msg.to === peerIdRef.current ||
+      (roleRef.current === "HOST" && msg.to === hostBrokerIdForCode(rideCodeRef.current));
+
+    if (roleRef.current === "HOST" && msg.to && !isTargetedToHost) {
+      const targetConn = dataConnsRef.current.get(msg.to);
+      if (targetConn?.open) {
+        try { targetConn.send(msg); } catch {}
+      }
+      const targetPeer = peersRef.current.get(msg.to);
+      if (targetPeer?.dc?.readyState === "open") {
+        try { targetPeer.dc.send(JSON.stringify(msg)); } catch {}
+      }
+      return;
+    }
+    if (msg.to && !isTargetedToHost && msg.to !== "ALL") return;
+
+    if (msg.type === "CHAT_MSG" && msg.rideCode === rideCodeRef.current) {
+      handlePeerDataPacket(msg, msg.from || "");
+      return;
+    }
+
+    if (msg.type === "JOIN_REQUEST" && roleRef.current === "HOST" && msg.rideCode === rideCodeRef.current && msg.from) {
+      if (peersRef.current.has(msg.from)) removePeerSession(msg.from);
+      const session = getOrCreatePeerSession(msg.from, msg.callsign, "UNIT");
+      refreshOverallConnectionStatus();
+      await initiateOfferToPeer(msg.from, false);
+      broadcastRosterSync();
+      showBanner(`${session.callsign} JOINED`, false);
+      dispatchAppNotification(lanBridgeRef.current, {
+        kind: "ALERT",
+        title: `RIDER JOINED • ${session.callsign}`,
+        body: `Joined CH ${rideCodeRef.current}`,
+        onlyWhenBackground: true
+      }).catch(() => {});
+      return;
+    }
+
+    if (msg.type === "OFFER" && roleRef.current === "CLIENT" && msg.rideCode === rideCodeRef.current && msg.from && msg.sdp) {
+      setScreen("INTERCOM");
+      if (!hostLogicalIdRef.current && msg.from) hostLogicalIdRef.current = msg.from;
+      const peerRole = msg.from === hostLogicalIdRef.current ? "HOST" : "UNIT";
+      const session = getOrCreatePeerSession(msg.from, msg.callsign, peerRole);
+      try {
+        await session.pc.setRemoteDescription({ type: "offer", sdp: msg.sdp });
+        session.remoteDescSet = true;
+        await drainPendingIce(session);
+        const answer = await session.pc.createAnswer();
+        answer.sdp = tuneSdpForOpusVoice(answer.sdp || "");
+        await session.pc.setLocalDescription(answer);
+        sendSignal({
+          type: "ANSWER",
+          to: msg.from,
+          rideCode: rideCodeRef.current,
+          sdp: session.pc.localDescription?.sdp
+        });
+        refreshOverallConnectionStatus();
+      } catch {}
+      return;
+    }
+
+    if (msg.type === "ANSWER" && msg.rideCode === rideCodeRef.current && msg.from && msg.sdp) {
+      const session = peersRef.current.get(msg.from);
+      if (!session) return;
+      try {
+        await session.pc.setRemoteDescription({ type: "answer", sdp: msg.sdp });
+        session.remoteDescSet = true;
+        await drainPendingIce(session);
+      } catch {}
+      return;
+    }
+
+    if (msg.type === "ICE_CANDIDATE" && msg.candidate && msg.from) {
+      const session = peersRef.current.get(msg.from);
+      if (!session) return;
+      if (session.remoteDescSet) {
+        try {
+          await session.pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
+        } catch {}
+      } else {
+        session.pendingIce.push(msg.candidate);
+      }
+      return;
+    }
+
+    if (msg.type === "MUTE_STATE" && roleRef.current === "HOST" && msg.rideCode === rideCodeRef.current && msg.from) {
+      const peer = peersRef.current.get(msg.from);
+      if (peer) {
+        peer.selfMuted = Boolean(msg.muted);
+        renderRoster();
+        broadcastRosterSync();
+      }
+      return;
+    }
+
+    if (msg.type === "MOD_MUTE" && roleRef.current === "CLIENT" && msg.rideCode === rideCodeRef.current) {
+      const nextMuted = Boolean(msg.muted);
+      forceMutedByHostRef.current = nextMuted;
+      setForceMutedByHost(nextMuted);
+      playRadioBeep(audioCtxRef.current, nextMuted ? 650 : 1300, 0.08);
+      showBanner(nextMuted ? "HOST MUTED YOUR MIC" : "HOST UNMUTED YOUR MIC", nextMuted);
+      applyMicrophoneGate();
+      return;
+    }
+
+    if (msg.type === "MOD_WARN" && roleRef.current === "CLIENT" && msg.rideCode === rideCodeRef.current) {
+      playWarningSiren();
+      showBanner("WARNING FROM HOST", true);
+      dispatchAppNotification(lanBridgeRef.current, {
+        kind: "WARN",
+        title: "WARNING FROM HOST",
+        body: `Host ${msg.callsign || ""} triggered an urgent ride alert on CH ${rideCodeRef.current}`,
+        callsign: msg.callsign,
+        rideCode: rideCodeRef.current,
+        onlyWhenBackground: false
+      }).catch(() => {});
+      return;
+    }
+
+    if (msg.type === "MOD_KICK" && roleRef.current === "CLIENT" && msg.rideCode === rideCodeRef.current) {
+      disconnectRide(false);
+      showBanner("REMOVED BY HOST", true);
+      return;
+    }
+
+    if (msg.type === "ROSTER_SYNC" && roleRef.current === "CLIENT" && msg.rideCode === rideCodeRef.current) {
+      const roster = Array.isArray(msg.roster) ? msg.roster : [];
+      rosterSnapshotRef.current = roster;
+      const selfEntry = roster.find((r) => r.peerId === peerIdRef.current);
+      if (selfEntry && typeof selfEntry.mutedByHost === "boolean" && selfEntry.mutedByHost !== forceMutedByHostRef.current) {
+        forceMutedByHostRef.current = selfEntry.mutedByHost;
+        setForceMutedByHost(selfEntry.mutedByHost);
+        applyMicrophoneGate();
+      }
+
+      const activeIds = new Set(roster.map((r) => r.peerId));
+      for (const [pId, peer] of peersRef.current.entries()) {
+        if (peer.role !== "HOST" && !peer.isManualOffline && !activeIds.has(pId)) {
+          removePeerSession(pId);
+        }
+      }
+      for (const item of roster) {
+        if (item.peerId === peerIdRef.current || item.role === "HOST") continue;
+        let p = peersRef.current.get(item.peerId);
+        if (!p && peerIdRef.current < item.peerId) {
+          p = getOrCreatePeerSession(item.peerId, item.callsign, "UNIT");
+          await initiateOfferToPeer(item.peerId, false);
+        }
+        if (p && typeof item.mutedByHost === "boolean") {
+          p.mutedByHost = item.mutedByHost;
+          p.audioEl.muted = p.mutedByHost;
+          if (p.mutedByHost) p.audioEl.volume = 0;
+          p.pc.getReceivers().forEach((r) => {
+            if (r.track?.kind === "audio") r.track.enabled = !p!.mutedByHost;
+          });
+        }
+      }
+      renderRoster();
+      return;
+    }
+
+    if (msg.type === "HANGUP" && msg.from) {
+      const departed = peersRef.current.get(msg.from);
+      const name = departed ? departed.callsign : "UNIT";
+      removePeerSession(msg.from);
+      if (roleRef.current === "HOST") {
+        broadcastRosterSync();
+        showBanner(`${name} LEFT CHANNEL`, false);
+      } else if (msg.reason === "HOST_CLOSED" || msg.from === hostLogicalIdRef.current) {
+        disconnectRide(false);
+        showBanner("HOST CLOSED CHANNEL", true);
+      }
+    }
+  };
+
+  const startSignalingKeepalive = useCallback(() => {
+    if (keepaliveTimerRef.current) clearInterval(keepaliveTimerRef.current);
+    keepaliveTimerRef.current = setInterval(() => {
+      if (roleRef.current === "NONE") return;
+      if (peerBrokerRef.current?.disconnected && !peerBrokerRef.current.destroyed) {
+        try { peerBrokerRef.current.reconnect(); } catch {}
+      }
+      if (!lanWsRef.current) connectLocalLanWebSocket();
+      const now = Date.now();
+      dataConnsRef.current.forEach((conn) => {
+        if (conn?.open) {
+          try {
+            conn.send({ type: "SIG_PING", from: peerIdRef.current, rideCode: rideCodeRef.current, ts: now });
+          } catch {}
+        }
+      });
+      if (roleRef.current === "HOST") {
+        let evicted = false;
+        peersRef.current.forEach((peer, pId) => {
+          if (peer.isManualOffline) return;
+          const ice = peer.pc.iceConnectionState;
+          const conn = dataConnsRef.current.get(pId);
+          const dcOpen = Boolean(peer.dc && peer.dc.readyState === "open");
+          const sigOpen = Boolean(
+            conn?.open ||
+              (lanWsRef.current && lanWsRef.current.readyState === WebSocket.OPEN) ||
+              lanBridgeRef.current?.active ||
+              dcOpen
+          );
+          if ((ice === "failed" || ice === "closed" || (!peer.connected && !sigOpen)) && now - peer.lastSeen > 12000) {
+            removePeerSession(pId);
+            evicted = true;
+          }
+        });
+        if (evicted) broadcastRosterSync();
+      }
+    }, 6000);
+  }, [broadcastRosterSync, connectLocalLanWebSocket, removePeerSession]);
+
+  const initHostPeerBroker = useCallback(
+    (code: string, attempt = 0) => {
+      destroyPeerBroker();
+      startSignalingKeepalive();
+      connectLocalLanWebSocket();
+      if (typeof window.Peer === "undefined" || !navigator.onLine) return;
+      try {
+        const broker = new window.Peer(hostBrokerIdForCode(code), {
+          debug: 0,
+          config: RTC_CONFIG_LOCAL_AND_STUN
+        });
+        peerBrokerRef.current = broker;
+        broker.on("connection", (rawConn) => {
+          const conn = rawConn as PeerDataConn;
+          let mappedPeerId = conn.peer;
+          dataConnsRef.current.set(conn.peer, conn);
+          conn.on("open", () => dataConnsRef.current.set(mappedPeerId, conn));
+          conn.on("data", (raw) => {
+            const data = raw as SignalEnvelope;
+            if (data?.from) {
+              mappedPeerId = data.from;
+              dataConnsRef.current.set(data.from, conn);
+              const s = peersRef.current.get(data.from);
+              if (s) s.lastSeen = Date.now();
+            }
+            handleIncomingSignalRef.current(data);
+          });
+          const gone = () => {
+            if (dataConnsRef.current.get(mappedPeerId) === conn) dataConnsRef.current.delete(mappedPeerId);
+            if (dataConnsRef.current.get(conn.peer) === conn) dataConnsRef.current.delete(conn.peer);
+          };
+          conn.on("close", gone);
+          conn.on("error", gone);
+        });
+        broker.on("disconnected", () => {
+          if (roleRef.current !== "HOST" || peerBrokerRef.current !== broker) return;
+          if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+          reconnectTimerRef.current = setTimeout(() => {
+            if (roleRef.current === "HOST" && peerBrokerRef.current === broker && !broker.destroyed && navigator.onLine) {
+              try { broker.reconnect(); } catch {}
+            }
+          }, 2000);
+        });
+        broker.on("error", (err) => {
+          const e = err as { type?: string };
+          if (roleRef.current === "HOST" && e?.type === "unavailable-id" && peersRef.current.size === 0 && attempt < 4) {
+            const newCode = String(Math.floor(1000 + Math.random() * 9000));
+            rideCodeRef.current = newCode;
+            setRideCode(newCode);
+            initHostPeerBroker(newCode, attempt + 1);
+          }
+        });
+      } catch {}
+    },
+    [connectLocalLanWebSocket, destroyPeerBroker, startSignalingKeepalive]
+  );
+
+  const connectClientToHostBroker = useCallback(
+    (code: string, timeoutMs = 6000) => {
+      return new Promise<boolean>(async (resolve) => {
+        destroyPeerBroker();
+        startSignalingKeepalive();
+        connectLocalLanWebSocket();
+        const lanReady = Boolean(
+          (lanWsRef.current && lanWsRef.current.readyState === WebSocket.OPEN) ||
+            (directHostWsRef.current && directHostWsRef.current.readyState === WebSocket.OPEN) ||
+            lanBridgeRef.current?.active
+        );
+        let settled = false;
+        const finish = (ok: boolean) => {
+          if (!settled) {
+            settled = true;
+            resolve(ok);
+          }
+        };
+        if (lanReady) finish(true);
+        if (typeof window.Peer === "undefined" || !navigator.onLine) return finish(lanReady);
+
+        try {
+          const broker = new window.Peer(peerIdRef.current, {
+            debug: 0,
+            config: RTC_CONFIG_LOCAL_AND_STUN
+          });
+          peerBrokerRef.current = broker;
+          const hostBrokerId = hostBrokerIdForCode(code);
+
+          const attachHostConn = () => {
+            if (roleRef.current !== "CLIENT" || broker.destroyed) return finish(lanReady);
+            const conn = broker.connect(hostBrokerId, { reliable: true });
+            conn.on("open", () => {
+              dataConnsRef.current.set(hostBrokerId, conn);
+              if (hostLogicalIdRef.current) dataConnsRef.current.set(hostLogicalIdRef.current, conn);
+              if (roleRef.current === "CLIENT" && rideCodeRef.current === code && peersRef.current.size === 0) {
+                sendSignal({
+                  type: "JOIN_REQUEST",
+                  to: hostLogicalIdRef.current || hostBrokerId,
+                  rideCode: code
+                });
+              }
+              finish(true);
+            });
+            conn.on("data", (raw) => {
+              const data = raw as SignalEnvelope;
+              if (data?.from) {
+                if (!hostLogicalIdRef.current && data.type === "OFFER" && data.from !== peerIdRef.current) {
+                  hostLogicalIdRef.current = data.from;
+                  dataConnsRef.current.set(data.from, conn);
+                }
+                const p = peersRef.current.get(data.from);
+                if (p) p.lastSeen = Date.now();
+              }
+              handleIncomingSignalRef.current(data);
+            });
+            conn.on("close", () => {
+              dataConnsRef.current.delete(hostBrokerId);
+              if (roleRef.current === "CLIENT" && rideCodeRef.current === code) {
+                if (clientReconnectTimerRef.current) clearTimeout(clientReconnectTimerRef.current);
+                clientReconnectTimerRef.current = setTimeout(() => {
+                  if (roleRef.current === "CLIENT" && rideCodeRef.current === code && !broker.destroyed && navigator.onLine) {
+                    if (broker.disconnected) {
+                      try { broker.reconnect(); } catch {}
+                    } else {
+                      attachHostConn();
+                    }
+                  }
+                }, 2500);
+              }
+            });
+            conn.on("error", () => finish(lanReady));
+          };
+
+          broker.on("open", attachHostConn);
+          broker.on("disconnected", () => {
+            if (roleRef.current !== "CLIENT" || peerBrokerRef.current !== broker) return;
+            if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+            reconnectTimerRef.current = setTimeout(() => {
+              if (roleRef.current === "CLIENT" && peerBrokerRef.current === broker && !broker.destroyed && navigator.onLine) {
+                try { broker.reconnect(); } catch {}
+              }
+            }, 2000);
+          });
+          broker.on("error", () => finish(lanReady));
+          setTimeout(() => finish(lanReady), timeoutMs);
+        } catch {
+          finish(lanReady);
+        }
+      });
+    },
+    [connectLocalLanWebSocket, destroyPeerBroker, sendSignal, startSignalingKeepalive]
+  );
+
+  // =========================================================================
+  // PUBLIC USER ACTIONS
+  // =========================================================================
+  const updateCallsign = useCallback((val: string) => {
+    const clean = val.toUpperCase().replace(/[^A-Z0-9\-_ ]/g, "");
+    callsignRef.current = clean;
+    setCallsignState(clean);
+  }, []);
+
+  const hostChannel = useCallback(async () => {
+    try {
+      const ctx = ensureAudioContextUnlocked();
+      playRadioBeep(ctx, 1200, 0.05);
+      await captureLocalMicrophone();
+
+      const newCode = String(Math.floor(1000 + Math.random() * 9000));
+      peerIdRef.current = freshPeerId();
+      hostLogicalIdRef.current = peerIdRef.current;
+      rosterSnapshotRef.current = [];
+      roleRef.current = "HOST";
+      rideCodeRef.current = newCode;
+
+      setRole("HOST");
+      setRideCode(newCode);
+      setStatusKind("tx");
+      setStatusText("TX LIVE");
+      setStatNodes(1);
+      setScreen("INTERCOM");
+      setAppTab("RADIO");
+      setQrOpen(!navigator.onLine);
+
+      applyMicrophoneGate();
+      refreshOverallConnectionStatus();
+      renderRoster();
+      addNotification(`CHANNEL ${newCode} OPENED`, false);
+      await requestWakeLock();
+
+      const lanRes = await lanBridgeRef.current?.start({
+        mode: "HOST",
+        callsign: getCleanCallsign(),
+        peerId: peerIdRef.current,
+        rideCode: newCode
+      });
+      if (lanRes) {
+        setLanInfo({ active: true, lanIp: lanRes.lanIp, wsPort: lanRes.wsPort });
+      }
+
+      initHostPeerBroker(newCode);
+
+      if (beaconTimerRef.current) clearInterval(beaconTimerRef.current);
+      const sendBeacon = () =>
+        sendSignal({
+          type: "HOST_BEACON",
+          rideCode: newCode,
+          lanIp: lanRes?.lanIp || undefined,
+          wsPort: lanRes?.wsPort || 8080
+        });
+      sendBeacon();
+      beaconTimerRef.current = setInterval(sendBeacon, 1200);
+    } catch (err) {
+      showBanner(err instanceof Error ? err.message : "MIC ACCESS DENIED", true);
+    }
+  }, [
+    addNotification,
+    applyMicrophoneGate,
+    captureLocalMicrophone,
+    ensureAudioContextUnlocked,
+    getCleanCallsign,
+    initHostPeerBroker,
+    refreshOverallConnectionStatus,
+    renderRoster,
+    requestWakeLock,
+    sendSignal,
+    setAppTab,
+    showBanner
+  ]);
+
+  const openScanner = useCallback(() => {
+    ensureAudioContextUnlocked();
+    connectLocalLanWebSocket();
+    playRadioBeep(audioCtxRef.current, 1050, 0.05);
+    roleRef.current = "CLIENT";
+    discoveredRidesRef.current.clear();
+    setRole("CLIENT");
+    setDiscoveredRides([]);
+    setStatusKind("linking");
+    setStatusText("SWEEP");
+    setScreen("JOIN");
+    setAppTab("RADIO");
+
+    lanBridgeRef.current
+      ?.start({
+        mode: "SCAN",
+        callsign: getCleanCallsign(),
+        peerId: peerIdRef.current,
+        rideCode: ""
+      })
+      .then((res) => setLanInfo({ active: true, lanIp: res.lanIp, wsPort: res.wsPort }))
+      .catch(() => {});
+  }, [connectLocalLanWebSocket, ensureAudioContextUnlocked, getCleanCallsign, setAppTab]);
+
+  const sweepNearbyHosts = useCallback(() => {
+    connectLocalLanWebSocket();
+    playRadioBeep(audioCtxRef.current, 1050, 0.04);
+    pruneAndUpdateDiscoveredRides();
+  }, [connectLocalLanWebSocket, pruneAndUpdateDiscoveredRides]);
+
+  const joinDiscoveredRide = useCallback(
+    async (code: string, explicitHostId: string | null = null) => {
+      const cleanCode = (code || "").trim();
+      if (!/^\d{4}$/.test(cleanCode)) return showBanner("ENTER 4-DIGIT CODE", true);
+
+      let targetHostId = explicitHostId;
+      if (!targetHostId) {
+        for (const [id, ride] of discoveredRidesRef.current.entries()) {
+          if (ride.rideCode === cleanCode) {
+            targetHostId = id;
+            break;
+          }
+        }
+      }
+
+      try {
+        playRadioBeep(audioCtxRef.current, 1100, 0.05);
+        await captureLocalMicrophone();
+
+        peerIdRef.current = freshPeerId();
+        roleRef.current = "CLIENT";
+        rideCodeRef.current = cleanCode;
+        hostLogicalIdRef.current =
+          targetHostId && !targetHostId.startsWith("mototalkie-v3-host-") ? targetHostId : null;
+        rosterSnapshotRef.current = [];
+
+        pendingLanJoinRef.current = {
+          type: "JOIN_REQUEST",
+          to: targetHostId || hostBrokerIdForCode(cleanCode),
+          rideCode: cleanCode
+        };
+
+        setRole("CLIENT");
+        setRideCode(cleanCode);
+        setStatusKind("linking");
+        setStatusText("LINKING");
+        setQrOpen(false);
+        setScreen("INTERCOM");
+        setAppTab("RADIO");
+        renderRoster();
+        await requestWakeLock();
+
+        const lanRes = await lanBridgeRef.current?.start({
+          mode: "CLIENT",
+          callsign: getCleanCallsign(),
+          peerId: peerIdRef.current,
+          rideCode: cleanCode
+        });
+        if (lanRes) setLanInfo({ active: true, lanIp: lanRes.lanIp, wsPort: lanRes.wsPort });
+
+        const brokerOk = await connectClientToHostBroker(cleanCode);
+        if (brokerOk && !targetHostId) targetHostId = hostBrokerIdForCode(cleanCode);
+        pendingLanJoinRef.current.to = targetHostId || hostBrokerIdForCode(cleanCode);
+        sendSignal(pendingLanJoinRef.current);
+      } catch (err) {
+        showBanner(err instanceof Error ? err.message : "MIC REQUIRED", true);
+      }
+    },
+    [
+      captureLocalMicrophone,
+      connectClientToHostBroker,
+      getCleanCallsign,
+      renderRoster,
+      requestWakeLock,
+      sendSignal,
+      setAppTab,
+      showBanner
+    ]
+  );
+
+  const notifyMuteState = useCallback(() => {
+    if (roleRef.current === "HOST") broadcastRosterSync();
+    else if (roleRef.current === "CLIENT") {
+      sendSignal({
+        type: "MUTE_STATE",
+        to: hostLogicalIdRef.current || hostBrokerIdForCode(rideCodeRef.current),
+        rideCode: rideCodeRef.current,
+        muted: !isLocallyTransmitting()
+      });
+    }
+  }, [broadcastRosterSync, isLocallyTransmitting, sendSignal]);
+
+  const setTxMode = useCallback(
+    (nextMode: TxMode) => {
+      txModeRef.current = nextMode;
+      isPttPressedRef.current = false;
+      setTxModeState(nextMode);
+      setIsPttPressed(false);
+      applyMicrophoneGate();
+      notifyMuteState();
+    },
+    [applyMicrophoneGate, notifyMuteState]
+  );
+
+  const toggleContinuousMute = useCallback(() => {
+    ensureAudioContextUnlocked();
+    if (txModeRef.current !== "CONTINUOUS" || forceMutedByHostRef.current) return;
+    const nextMuted = !isMutedRef.current;
+    isMutedRef.current = nextMuted;
+    setIsMuted(nextMuted);
+    playRadioBeep(audioCtxRef.current, nextMuted ? 750 : 1350, 0.05);
+    applyMicrophoneGate();
+    notifyMuteState();
+  }, [applyMicrophoneGate, ensureAudioContextUnlocked, notifyMuteState]);
+
+  const pressPtt = useCallback(() => {
+    ensureAudioContextUnlocked();
+    if (txModeRef.current !== "PTT" || forceMutedByHostRef.current) return;
+    isPttPressedRef.current = true;
+    setIsPttPressed(true);
+    if (dspRef.current.squelchTail || dspRef.current.preset !== "BYPASS") {
+      playKeyUpTone(audioCtxRef.current, dspRef.current);
+    } else {
+      playRadioBeep(audioCtxRef.current, 1350, 0.04);
+    }
+    applyMicrophoneGate();
+    notifyMuteState();
+  }, [applyMicrophoneGate, ensureAudioContextUnlocked, notifyMuteState]);
+
+  const releasePtt = useCallback(() => {
+    if (txModeRef.current !== "PTT" || !isPttPressedRef.current) return;
+    isPttPressedRef.current = false;
+    setIsPttPressed(false);
+    if (dspRef.current.squelchTail) {
+      playSquelchTail(audioCtxRef.current, dspRef.current.preset, false);
+    } else {
+      playRadioBeep(audioCtxRef.current, 750, 0.05);
+    }
+    applyMicrophoneGate();
+    notifyMuteState();
+  }, [applyMicrophoneGate, notifyMuteState]);
+
+  const setVoiceTarget = useCallback(
+    (targetId: string) => {
+      const next = targetId || "ALL";
+      voiceTargetRef.current = next;
+      setVoiceTargetState(next);
+      syncOutgoingTrackToPeers();
+      renderRoster();
+    },
+    [renderRoster, syncOutgoingTrackToPeers]
+  );
+
+  const sendChatMessage = useCallback(
+    (rawText: string, isCard = false) => {
+      const text = (rawText || "").trim();
+      if (!text) return;
+      const isPrivate = chatTarget !== "ALL";
+      const packet: SignalEnvelope = {
+        type: "CHAT_MSG",
+        from: peerIdRef.current,
+        callsign: getCleanCallsign(),
+        to: isPrivate ? chatTarget : "ALL",
+        rideCode: rideCodeRef.current,
+        text,
+        isCard,
+        msgId: `${peerIdRef.current}-chat-${++msgSeqRef.current}`,
+        ts: Date.now()
+      };
+      let sentViaDc = false;
+      const rawStr = JSON.stringify(packet);
+      peersRef.current.forEach((peer, pId) => {
+        if (isPrivate && pId !== chatTarget) return;
+        if (peer.dc?.readyState === "open") {
+          try {
+            peer.dc.send(rawStr);
+            sentViaDc = true;
+          } catch {}
+        }
+      });
+      if (!sentViaDc) {
+        sendSignal({
+          type: "CHAT_MSG",
+          to: isPrivate ? chatTarget : undefined,
+          rideCode: rideCodeRef.current,
+          text,
+          isCard
+        });
+      }
+      const targetLabel = isPrivate
+        ? `YOU -> @${peersRef.current.get(chatTarget)?.callsign || "RIDER"}`
+        : "YOU";
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: packet.msgId || `${Date.now()}`,
+          senderName: targetLabel,
+          text,
+          isPrivate,
+          isMe: true,
+          isQuickCard: isCard
+        }
+      ]);
+    },
+    [chatTarget, getCleanCallsign, sendSignal]
+  );
+
+  const hostToggleMutePeer = useCallback(
+    (targetPeerId: string) => {
+      const peer = peersRef.current.get(targetPeerId);
+      if (!peer) return;
+      peer.mutedByHost = !peer.mutedByHost;
+      peer.audioEl.muted = peer.mutedByHost;
+      peer.audioEl.volume = peer.mutedByHost ? 0 : 1.0;
+      peer.pc.getReceivers().forEach((r) => {
+        if (r.track?.kind === "audio") r.track.enabled = !peer.mutedByHost;
+      });
+      playRadioBeep(audioCtxRef.current, peer.mutedByHost ? 800 : 1250, 0.05);
+      sendSignal({
+        type: "MOD_MUTE",
+        to: targetPeerId,
+        rideCode: rideCodeRef.current,
+        muted: peer.mutedByHost
+      });
+      renderRoster();
+      broadcastRosterSync();
+    },
+    [broadcastRosterSync, renderRoster, sendSignal]
+  );
+
+  const hostWarnPeer = useCallback(
+    (targetPeerId: string) => {
+      const peer = peersRef.current.get(targetPeerId);
+      if (!peer) return;
+      playRadioBeep(audioCtxRef.current, 1100, 0.06);
+      sendSignal({ type: "MOD_WARN", to: targetPeerId, rideCode: rideCodeRef.current });
+      showBanner(`WARNING SENT TO ${peer.callsign}`, false);
+    },
+    [sendSignal, showBanner]
+  );
+
+  const hostKickPeer = useCallback(
+    (targetPeerId: string) => {
+      const peer = peersRef.current.get(targetPeerId);
+      if (!peer) return;
+      const name = peer.callsign;
+      playRadioBeep(audioCtxRef.current, 600, 0.08);
+      sendSignal({ type: "MOD_KICK", to: targetPeerId, rideCode: rideCodeRef.current });
+      removePeerSession(targetPeerId);
+      broadcastRosterSync();
+      showBanner(`KICKED ${name}`, true);
+    },
+    [broadcastRosterSync, removePeerSession, sendSignal, showBanner]
+  );
+
+  const ringPeer = useCallback(
+    (targetPeerId: string) => {
+      const targetName =
+        targetPeerId === "ALL"
+          ? "SQUAD"
+          : peersRef.current.get(targetPeerId)?.callsign || "RIDER";
+      playRadioBeep(audioCtxRef.current, 1380, 0.06);
+      sendSignal({
+        type: "CALL_RING",
+        to: targetPeerId,
+        rideCode: rideCodeRef.current
+      });
+      showBanner(`RINGING ${targetName} OVER LAN`, false);
+    },
+    [sendSignal, showBanner]
+  );
+
+  const acceptIncomingCall = useCallback(async () => {
+    const call = incomingCall;
+    stopRingToneLoop();
+    setIncomingCall(null);
+    if (!call) return;
+    sendSignal({
+      type: "CALL_ACCEPT",
+      to: call.fromPeerId,
+      rideCode: call.rideCode
+    });
+    if (roleRef.current === "NONE" && /^\d{4}$/.test(call.rideCode)) {
+      await joinDiscoveredRide(call.rideCode, call.fromPeerId || null);
+    } else {
+      setAppTab("RADIO");
+      setScreen("INTERCOM");
+    }
+  }, [incomingCall, joinDiscoveredRide, sendSignal, setAppTab, stopRingToneLoop]);
+
+  const declineIncomingCall = useCallback(() => {
+    const call = incomingCall;
+    stopRingToneLoop();
+    setIncomingCall(null);
+    if (!call) return;
+    sendSignal({
+      type: "CALL_DECLINE",
+      to: call.fromPeerId,
+      rideCode: call.rideCode
+    });
+  }, [incomingCall, sendSignal, stopRingToneLoop]);
+
+  // Offline QR/Key Pairing
+  const prepareClientOfflineOffer = useCallback(async (): Promise<string> => {
+    await captureLocalMicrophone();
+    roleRef.current = "CLIENT";
+    setRole("CLIENT");
+    peerIdRef.current = freshPeerId();
+    removePeerSession("OFFLINE-HOST");
+    const session = getOrCreatePeerSession("OFFLINE-HOST", "OFFLINE HOST", "HOST", {
+      offlineOnly: true,
+      isManualOffline: true
+    });
+    attachDataChannel(session, session.pc.createDataChannel("mototalkie-chat"));
+    const offer = await session.pc.createOffer({ offerToReceiveAudio: true });
+    offer.sdp = tuneSdpForOpusVoice(offer.sdp || "");
+    await session.pc.setLocalDescription(offer);
+    await new Promise<void>((resolve) => {
+      if (session.pc.iceGatheringState === "complete") return resolve();
+      const check = () => {
+        if (session.pc.iceGatheringState === "complete") {
+          session.pc.removeEventListener("icegatheringstatechange", check);
+          resolve();
+        }
+      };
+      session.pc.addEventListener("icegatheringstatechange", check);
+      setTimeout(resolve, 1500);
+    });
+    const token = await encodeSdpToken(session.pc.localDescription!, {
+      peerId: peerIdRef.current,
+      callsign: getCleanCallsign()
+    });
+    setClientLocalOfferToken(token);
+    return token;
+  }, [attachDataChannel, captureLocalMicrophone, getCleanCallsign, getOrCreatePeerSession, removePeerSession]);
+
+  const acceptClientOfflineAnswer = useCallback(
+    async (rawToken: string) => {
+      const session = peersRef.current.get("OFFLINE-HOST");
+      if (!rawToken || !session) return showBanner("SHOW MY QR FIRST", true);
+      const answerDesc = await decodeSdpToken(rawToken);
+      if (answerDesc.rideCode) {
+        rideCodeRef.current = answerDesc.rideCode;
+        setRideCode(answerDesc.rideCode);
+      }
+      if (answerDesc.peerId) hostLogicalIdRef.current = answerDesc.peerId;
+      if (answerDesc.callsign) session.callsign = answerDesc.callsign;
+      await session.pc.setRemoteDescription({ type: answerDesc.type, sdp: answerDesc.sdp });
+      session.remoteDescSet = true;
+      setQrOpen(false);
+      setScreen("INTERCOM");
+      setAppTab("RADIO");
+      await requestWakeLock();
+      refreshOverallConnectionStatus();
+      renderRoster();
+    },
+    [refreshOverallConnectionStatus, renderRoster, requestWakeLock, setAppTab, showBanner]
+  );
+
+  const processHostOfflineOffer = useCallback(
+    async (rawToken: string): Promise<string> => {
+      const offerDesc = await decodeSdpToken(rawToken);
+      const manualId = offerDesc.peerId || "OFFLINE-RIDER-" + ++offlineSeqRef.current;
+      const cs = offerDesc.callsign || `RIDER-${++offlineSeqRef.current}`;
+      if (peersRef.current.has(manualId)) removePeerSession(manualId);
+      const session = getOrCreatePeerSession(manualId, cs, "UNIT", {
+        offlineOnly: true,
+        isManualOffline: true
+      });
+      await session.pc.setRemoteDescription({ type: offerDesc.type, sdp: offerDesc.sdp });
+      session.remoteDescSet = true;
+      const answer = await session.pc.createAnswer();
+      answer.sdp = tuneSdpForOpusVoice(answer.sdp || "");
+      await session.pc.setLocalDescription(answer);
+      await new Promise<void>((resolve) => {
+        if (session.pc.iceGatheringState === "complete") return resolve();
+        const check = () => {
+          if (session.pc.iceGatheringState === "complete") {
+            session.pc.removeEventListener("icegatheringstatechange", check);
+            resolve();
+          }
+        };
+        session.pc.addEventListener("icegatheringstatechange", check);
+        setTimeout(resolve, 1500);
+      });
+      const token = await encodeSdpToken(session.pc.localDescription!, {
+        peerId: peerIdRef.current,
+        callsign: getCleanCallsign(),
+        rideCode: rideCodeRef.current
+      });
+      setHostLocalAnswerToken(token);
+      return token;
+    },
+    [getCleanCallsign, getOrCreatePeerSession, removePeerSession]
+  );
+
+  const updateDsp = useCallback(
+    (updater: (prev: DspState) => DspState, rebuildTrack = false) => {
+      setDsp((prev) => {
+        const next = updater(prev);
+        dspRef.current = next;
+        const wantTx = shouldApplyDspTo(next, "TX");
+        if (rebuildTrack || Boolean(dspNodesRef.current) !== wantTx) {
+          if (rawMicStreamRef.current) syncOutgoingTrackToPeers();
+        } else if (dspNodesRef.current) {
+          applyDspParamsToGraph(audioCtxRef.current, dspNodesRef.current, next, isLocallyTransmitting());
+        }
+        peersRef.current.forEach((peer) => applyRxDspPipeline(peer));
+        return next;
+      });
+    },
+    [applyRxDspPipeline, isLocallyTransmitting, syncOutgoingTrackToPeers]
+  );
+
+  const selectDspScope = useCallback(
+    (scope: DspScope) => {
+      updateDsp((prev) => ({ ...prev, scope }), true);
+      playRadioBeep(audioCtxRef.current, 1180, 0.04);
+    },
+    [updateDsp]
+  );
+
+  const selectDspPreset = useCallback(
+    (preset: Exclude<DspPreset, "CUSTOM">) => {
+      const cfg = DSP_PRESETS[preset];
+      updateDsp(
+        (prev) => ({
+          ...prev,
+          preset,
+          hpf: cfg.hpf,
+          lpf: cfg.lpf,
+          noise: cfg.noise,
+          gate: cfg.gate,
+          voiceNc: cfg.nc,
+          comp: cfg.comp,
+          squelchTail: cfg.squelch
+        }),
+        true
+      );
+      if (preset === "DEFENCE") {
+        playKeyUpTone(audioCtxRef.current, { ...dspRef.current, preset, squelchTail: cfg.squelch });
+      } else {
+        playRadioBeep(audioCtxRef.current, preset === "BYPASS" ? 900 : 1400, 0.05);
+      }
+    },
+    [updateDsp]
+  );
+
+  const testOfflineNotification = useCallback(async () => {
+    const ctx = ensureAudioContextUnlocked();
+    playRadioBeep(ctx, 1320, 0.08);
+    await dispatchAppNotification(lanBridgeRef.current, {
+      kind: "ALERT",
+      title: "MOTO TALKIE • OFFLINE ALERT TEST",
+      body: "LAN background alerts & call rings are active on this device.",
+      callsign: getCleanCallsign(),
+      rideCode: rideCodeRef.current || "STANDBY",
+      onlyWhenBackground: false
+    });
+    showBanner("NOTIFICATION DISPATCHED", false);
+  }, [ensureAudioContextUnlocked, getCleanCallsign, showBanner]);
+
+  const enablePushOptIn = useCallback(async () => {
+    const ok = await requestOnlinePushOptIn();
+    setNotifStatus((prev) => ({ ...prev, pushReady: ok }));
+    showBanner(ok ? "ONLINE PUSH REGISTERED" : "PUSH NEEDS ONLINE FCM/APNS", !ok);
+  }, [showBanner]);
+
+  // Bootstrapping: orientation lock, Windows walkie window, LAN bridge, notifications, BroadcastChannel
+  useEffect(() => {
+    enforceWalkieWindowSize().catch(() => {});
+    lockPortraitOrientation().catch(() => {});
+
+    const onFirstPointer = () => {
+      ensureAudioContextUnlocked();
+      lockPortraitOrientation().catch(() => {});
+      peersRef.current.forEach((p) => {
+        if (p.audioEl.paused && p.audioEl.srcObject) p.audioEl.play().catch(() => {});
+      });
+    };
+    document.body.addEventListener("pointerdown", onFirstPointer);
+
+    initNotificationSubsystem().then(setNotifStatus).catch(() => {});
+
+    const bridge = createNativeLanBridge(
+      (pkt) => {
+        handleIncomingSignalRef.current(pkt);
+      },
+      (action, code) => {
+        if (action === "ACCEPT_CALL" && code) {
+          joinDiscoveredRide(code).catch(() => {});
+        }
+      }
+    );
+    lanBridgeRef.current = bridge;
+
+    if (backgroundLanGuard) {
+      bridge
+        .start({
+          mode: "STANDBY",
+          callsign: getCleanCallsign(),
+          peerId: peerIdRef.current,
+          rideCode: ""
+        })
+        .then((res) => setLanInfo({ active: true, lanIp: res.lanIp, wsPort: res.wsPort }))
+        .catch(() => {});
+    }
+
+    if ("BroadcastChannel" in window) {
+      const bc = new BroadcastChannel(CHANNEL_NAME);
+      bcRef.current = bc;
+      bc.onmessage = (ev) => handleIncomingSignalRef.current(ev.data as SignalEnvelope);
+    }
+
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === CHANNEL_NAME && ev.newValue) {
+        try {
+          handleIncomingSignalRef.current(JSON.parse(ev.newValue) as SignalEnvelope);
+        } catch {}
+      }
+    };
+    window.addEventListener("storage", onStorage);
+
+    const onVis = () => {
+      if (document.visibilityState === "visible" && roleRef.current !== "NONE") {
+        requestWakeLock();
+        ensureAudioContextUnlocked();
+        if (peerBrokerRef.current?.disconnected && !peerBrokerRef.current.destroyed) {
+          try { peerBrokerRef.current.reconnect(); } catch {}
+        }
+        connectLocalLanWebSocket();
+      } else if (document.visibilityState !== "visible") {
+        releasePtt();
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+
+    const onBlur = () => releasePtt();
+    window.addEventListener("blur", onBlur);
+
+    connectLocalLanWebSocket();
+    refreshAudioDevices(false);
+
+    const params = new URLSearchParams(window.location.search);
+    const qrJoinCode = params.get("join");
+    if (qrJoinCode && /^\d{4}$/.test(qrJoinCode)) {
+      roleRef.current = "CLIENT";
+      setRole("CLIENT");
+      setJoinCodeInput(qrJoinCode);
+      setRideCode(qrJoinCode);
+      setStatusText("READY");
+      setScreen("JOIN");
+      setAppTab("RADIO");
+      showBanner(`CH-${qrJoinCode} DETECTED — TAP LOCK TO JOIN`, false);
+    }
+
+    return () => {
+      document.body.removeEventListener("pointerdown", onFirstPointer);
+      window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("blur", onBlur);
+      bcRef.current?.close();
+      bridge.stop().catch(() => {});
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const isHost = role === "HOST";
+  const transmitting = isLocallyTransmitting();
+  const activeDspBadge =
+    (dsp.preset === "CUSTOM" ? "CUSTOM" : DSP_PRESETS[dsp.preset]?.label || dsp.preset) +
+    ` (${dsp.scope})`;
+
+  return {
+    platform,
+    theme,
+    mode,
+    setTheme: (t: ThemeName) => applyThemeAndMode(t, mode),
+    toggleMode: () => applyThemeAndMode(theme, mode === "dark" ? "light" : "dark"),
+    activeTab,
+    setAppTab,
+    screen,
+    role,
+    isHost,
+    rideCode,
+    callsign,
+    updateCallsign,
+    txMode,
+    setTxMode,
+    transmitting,
+    forceMutedByHost,
+    isPttPressed,
+    toggleContinuousMute,
+    pressPtt,
+    releasePtt,
+    voiceTarget,
+    setVoiceTarget,
+    statusText,
+    statusKind,
+    statNodes,
+    statRtt,
+    txLevel,
+    rxLevel,
+    activeMicLabel,
+    activeSpeakerLabel,
+    audioInputs,
+    audioOutputs,
+    selectedMicId,
+    setSelectedMicId: async (id: string) => {
+      setSelectedMicId(id);
+      if (roleRef.current !== "NONE" && rawMicStreamRef.current) {
+        try {
+          await captureLocalMicrophone(id);
+          syncOutgoingTrackToPeers();
+        } catch {
+          showBanner("MIC SWITCH FAILED", true);
+        }
+      }
+    },
+    selectedSpeakerId,
+    setSelectedSpeakerId: (id: string) => {
+      setSelectedSpeakerId(id);
+      peersRef.current.forEach((p) => applyOutputRoutingToElement(p.audioEl, id));
+    },
+    supportsSinkId,
+    refreshAudioDevices: () => {
+      playRadioBeep(audioCtxRef.current, 1000, 0.04);
+      refreshAudioDevices(true);
+    },
+    dsp,
+    activeDspBadge,
+    selectDspScope,
+    selectDspPreset,
+    updateDsp,
+    banner,
+    hideBanner,
+    showBanner,
+    warnVisible,
+    warnFlashAnim,
+    dismissWarn: () => {
+      setWarnVisible(false);
+      if (warnOverlayTimerRef.current) clearTimeout(warnOverlayTimerRef.current);
+    },
+    incomingCall,
+    acceptIncomingCall,
+    declineIncomingCall,
+    notifications,
+    unreadAlerts,
+    clearNotifications: () => {
+      setNotifications([]);
+      setUnreadAlerts(0);
+    },
+    unreadChats,
+    chatMessages,
+    chatTarget,
+    setChatTarget,
+    sendChatMessage,
+    openDmWithPeer: (peerId: string) => {
+      setChatTarget(peerId);
+      setAppTab("CHAT");
+    },
+    discoveredRides,
+    rosterCards,
+    qrOpen,
+    setQrOpen,
+    joinCodeInput,
+    setJoinCodeInput,
+    clientLocalOfferToken,
+    hostLocalAnswerToken,
+    hostChannel,
+    openScanner,
+    sweepNearbyHosts,
+    joinDiscoveredRide,
+    disconnectRide,
+    hostToggleMutePeer,
+    hostWarnPeer,
+    hostKickPeer,
+    ringPeer,
+    prepareClientOfflineOffer,
+    acceptClientOfflineAnswer,
+    processHostOfflineOffer,
+    confirmModal,
+    setConfirmModal,
+    requestDisconnectWithConfirm: () => {
+      const chLabel = rideCodeRef.current ? `CH ${rideCodeRef.current}` : "THIS CHANNEL";
+      setConfirmModal({
+        title: isHost ? "CLOSE CHANNEL?" : "DROP LINK?",
+        message: isHost
+          ? `Are you sure you want to close ${chLabel} and disconnect all riders?`
+          : `Are you sure you want to leave ${chLabel}?`,
+        confirmLabel: isHost ? "CLOSE CHANNEL" : "DROP LINK",
+        onConfirm: () => {
+          setConfirmModal(null);
+          disconnectRide(true);
+        }
+      });
+    },
+    lanInfo,
+    notifStatus,
+    backgroundLanGuard,
+    setBackgroundLanGuard: async (next: boolean) => {
+      setBackgroundLanGuard(next);
+      if (next) {
+        const res = await lanBridgeRef.current?.start({
+          mode: roleRef.current === "NONE" ? "STANDBY" : roleRef.current,
+          callsign: getCleanCallsign(),
+          peerId: peerIdRef.current,
+          rideCode: rideCodeRef.current
+        });
+        if (res) setLanInfo({ active: true, lanIp: res.lanIp, wsPort: res.wsPort });
+      } else if (roleRef.current === "NONE") {
+        await lanBridgeRef.current?.stop();
+        setLanInfo((p) => ({ ...p, active: false }));
+      }
+    },
+    testOfflineNotification,
+    enablePushOptIn,
+    channelScope,
+    setChannelScope,
+    remoteAudioBinRef,
+    playBeep: (freq = 1200, dur = 0.05) => playRadioBeep(audioCtxRef.current, freq, dur)
+  };
+}

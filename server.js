@@ -175,7 +175,7 @@ function attachWebSocketServer(server) {
         // Route message to target peer or broadcast (for HOST_BEACON / JOIN_REQUEST)
         for (const [peerSocket, peerMeta] of clients.entries()) {
           if (peerSocket === socket) continue;
-          if (msg.to) {
+          if (msg.to && msg.to !== "ALL") {
             if (peerMeta.peerId === msg.to || (peerMeta.role === "HOST" && `mototalkie-v3-host-${peerMeta.rideCode}` === msg.to)) {
               sendWs(peerSocket, msg);
             }

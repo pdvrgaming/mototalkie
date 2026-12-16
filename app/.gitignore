@@ -1,0 +1,10 @@
+node_modules/
+dist/
+src-tauri/target/
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/
+ios/App/Pods/
+.DS_Store
+*.log
