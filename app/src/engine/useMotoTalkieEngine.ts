@@ -15,25 +15,22 @@ import type {
   ScreenName,
   SignalEnvelope,
   ThemeMode,
-  ThemeName,
   TxMode
 } from "../types/radio";
 import {
   applyDspParamsToGraph,
   createRadioDspGraph,
   destroyDspGraph,
-  DSP_PRESETS,
-  isDspGraphActive,
   playKeyUpTone,
   playRadioBeep,
   playSquelchTail,
   shouldApplyDspTo,
+  VOICE_PRESETS,
   type DspNodes
 } from "./dsp";
 import {
   decodeSdpToken,
-  encodeSdpToken,
-  tuneSdpForOpusVoice
+  encodeSdpToken
 } from "./qr";
 import {
   applyPlatformAttributes,
@@ -115,14 +112,21 @@ const RTC_CONFIG_OFFLINE_ONLY: RTCConfiguration = {
   rtcpMuxPolicy: "require"
 };
 
-const THEMES: ThemeName[] = ["tactical", "moto", "stealth", "retro", "mil-spec"];
-const THEME_COLORS: Record<ThemeName, { dark: string; light: string }> = {
-  tactical: { dark: "#14171c", light: "#ebe6da" },
-  moto: { dark: "#121012", light: "#f3f4f6" },
-  stealth: { dark: "#0c1324", light: "#f4f8fc" },
-  retro: { dark: "#1c1f1a", light: "#e5e0cf" },
-  "mil-spec": { dark: "#0f140d", light: "#dfd4bc" }
+const MODE_COLORS: Record<ThemeMode, string> = {
+  dark: "#0c1017",
+  light: "#f4f7fc"
 };
+
+const CALLSIGN_STORAGE_KEY = "mototalkie_callsign_v1";
+
+function loadSavedCallsign(fallback: string): string {
+  try {
+    const saved = (localStorage.getItem(CALLSIGN_STORAGE_KEY) || "").trim().toUpperCase();
+    return saved || fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 const CHANNEL_NAME = "mototalkie_local_lan_bus_v3";
 
@@ -175,17 +179,11 @@ export function buildJoinUrl(code: string, lanIp = "", wsPort = 8080): string {
 }
 
 export function useMotoTalkieEngine() {
-  const defaultTagRef = useRef<string>("UNIT-" + Math.floor(10 + Math.random() * 89));
+  const defaultTagRef = useRef<string>(
+    loadSavedCallsign("RIDER-" + Math.floor(10 + Math.random() * 89))
+  );
 
   const [platform] = useState<PlatformKind>(() => applyPlatformAttributes());
-  const [theme, setTheme] = useState<ThemeName>(() => {
-    try {
-      const saved = localStorage.getItem("mototalkie_theme_style") as ThemeName | null;
-      return saved && THEMES.includes(saved) ? saved : "tactical";
-    } catch {
-      return "tactical";
-    }
-  });
   const [mode, setMode] = useState<ThemeMode>(() => {
     try {
       return localStorage.getItem("mototalkie_theme_mode") === "light" ? "light" : "dark";
@@ -221,10 +219,10 @@ export function useMotoTalkieEngine() {
   const [supportsSinkId, setSupportsSinkId] = useState<boolean>(false);
 
   const [dsp, setDsp] = useState<DspState>({
-    scope: "BOTH",
+    scope: "TX",
     preset: "BYPASS",
     hpf: 80,
-    lpf: 8000,
+    lpf: 8500,
     noise: 0,
     gate: 0,
     voiceNc: false,
@@ -232,6 +230,7 @@ export function useMotoTalkieEngine() {
     comp: false,
     squelchTail: false
   });
+  const [selfMonitor, setSelfMonitor] = useState<boolean>(false);
 
   const [banner, setBanner] = useState<{ message: string; isError: boolean } | null>(null);
   const [warnVisible, setWarnVisible] = useState<boolean>(false);
@@ -290,6 +289,7 @@ export function useMotoTalkieEngine() {
   const isPttPressedRef = useRef<boolean>(false);
   const voiceTargetRef = useRef<string>("ALL");
   const dspRef = useRef<DspState>(dsp);
+  const selfMonitorRef = useRef<boolean>(false);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rawMicStreamRef = useRef<MediaStream | null>(null);
@@ -307,6 +307,7 @@ export function useMotoTalkieEngine() {
       {
         source: MediaStreamAudioSourceNode;
         analyser: AnalyserNode;
+        rxPlayGain: GainNode;
         data: Uint8Array<ArrayBuffer>;
         stream: MediaStream;
       }
@@ -405,24 +406,20 @@ export function useMotoTalkieEngine() {
     return localAllowed && !forceMutedByHostRef.current;
   }, []);
 
-  const applyThemeAndMode = useCallback((nextTheme: ThemeName, nextMode: ThemeMode) => {
-    const t = THEMES.includes(nextTheme) ? nextTheme : "tactical";
+  const applyThemeAndMode = useCallback((nextMode: ThemeMode) => {
     const m: ThemeMode = nextMode === "light" ? "light" : "dark";
-    setTheme(t);
     setMode(m);
-    document.documentElement.setAttribute("data-theme", t);
     document.documentElement.setAttribute("data-mode", m);
     const meta = document.getElementById("metaThemeColor");
-    if (meta) meta.setAttribute("content", THEME_COLORS[t][m]);
+    if (meta) meta.setAttribute("content", MODE_COLORS[m]);
     try {
-      localStorage.setItem("mototalkie_theme_style", t);
       localStorage.setItem("mototalkie_theme_mode", m);
     } catch {}
   }, []);
 
   useEffect(() => {
-    applyThemeAndMode(theme, mode);
-  }, [applyThemeAndMode, theme, mode]);
+    applyThemeAndMode(mode);
+  }, [applyThemeAndMode, mode]);
 
   const setAppTab = useCallback((tab: AppTab) => {
     activeTabRef.current = tab;
@@ -577,6 +574,11 @@ export function useMotoTalkieEngine() {
           directHostWsRef.current.send(raw);
         } catch {}
       }
+      if (altDirectWsRef.current && altDirectWsRef.current.readyState === WebSocket.OPEN) {
+        try {
+          altDirectWsRef.current.send(raw);
+        } catch {}
+      }
 
       // Send via native UDP/LAN broadcast (Android/iOS/Windows zero-internet Wi-Fi/Hotspot)
       lanBridgeRef.current?.send(envelope).catch(() => {});
@@ -648,26 +650,36 @@ export function useMotoTalkieEngine() {
   }, [buildRosterSnapshot, sendSignal]);
 
   const applyRemoteEchoDucking = useCallback(
-    (isLocalSpeakingNow: boolean) => {
+    (_isLocalSpeakingNow: boolean) => {
       const duckVol = !dspRef.current.echoGuard
         ? 1.0
         : txModeRef.current === "PTT" && isPttPressedRef.current
-        ? 0.12
-        : isLocalSpeakingNow && isLocallyTransmitting()
-        ? 0.22
+        ? 0.35
         : 1.0;
 
-      peersRef.current.forEach((peer) => {
+      peersRef.current.forEach((peer, id) => {
         if (peer.audioEl && !peer.mutedByHost) {
           peer.audioEl.volume = duckVol;
         }
+        const rxEntry = rxAnalysersRef.current.get(id);
+        if (rxEntry && audioCtxRef.current) {
+          const needWebAudioFallback =
+            !peer.mutedByHost &&
+            (!peer.audioEl || peer.audioEl.paused || peer.audioEl.muted) &&
+            !shouldApplyDspTo(dspRef.current, "RX");
+          rxEntry.rxPlayGain.gain.setTargetAtTime(
+            needWebAudioFallback ? duckVol : 0.0,
+            audioCtxRef.current.currentTime,
+            0.02
+          );
+        }
       });
     },
-    [isLocallyTransmitting]
+    []
   );
 
   const applyMicrophoneGate = useCallback(() => {
-    const shouldTransmit = isLocallyTransmitting();
+    const shouldTransmit = isLocallyTransmitting() || (roleRef.current === "NONE" && selfMonitorRef.current);
     if (rawMicStreamRef.current) {
       rawMicStreamRef.current.getAudioTracks().forEach((t) => {
         t.enabled = shouldTransmit;
@@ -692,7 +704,9 @@ export function useMotoTalkieEngine() {
   const buildOutgoingStream = useCallback(() => {
     cleanupDspNodes();
     if (!rawMicStreamRef.current) return null;
-    if (!shouldApplyDspTo(dspRef.current, "TX")) {
+    const needDspNode =
+      shouldApplyDspTo(dspRef.current, "TX") || (roleRef.current === "NONE" && selfMonitorRef.current);
+    if (!needDspNode) {
       localStreamRef.current = rawMicStreamRef.current;
       return localStreamRef.current;
     }
@@ -707,7 +721,8 @@ export function useMotoTalkieEngine() {
         rawMicStreamRef.current,
         "TX",
         dspRef.current,
-        isLocallyTransmitting()
+        isLocallyTransmitting(),
+        selfMonitorRef.current
       );
       localStreamRef.current = dspNodesRef.current.dest.stream;
       return localStreamRef.current;
@@ -723,12 +738,12 @@ export function useMotoTalkieEngine() {
       const wantRx = shouldApplyDspTo(dspRef.current, "RX");
       if (wantRx) {
         if (session.rxDspNodes) {
-          applyDspParamsToGraph(audioCtxRef.current, session.rxDspNodes, dspRef.current, true);
+          applyDspParamsToGraph(audioCtxRef.current, session.rxDspNodes, dspRef.current, true, false);
         } else {
           try {
             const ctx = ensureAudioContextUnlocked();
             if (ctx) {
-              session.rxDspNodes = createRadioDspGraph(ctx, session.rawRxStream, "RX", dspRef.current, true);
+              session.rxDspNodes = createRadioDspGraph(ctx, session.rawRxStream, "RX", dspRef.current, true, false);
               session.audioEl.srcObject = session.rxDspNodes.dest.stream;
               session.audioEl.play().catch(() => {});
             }
@@ -883,10 +898,15 @@ export function useMotoTalkieEngine() {
         const source = ctx.createMediaStreamSource(stream);
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 256;
+        const rxPlayGain = ctx.createGain();
+        rxPlayGain.gain.value = 0.0;
         source.connect(analyser);
+        source.connect(rxPlayGain);
+        rxPlayGain.connect(ctx.destination);
         rxAnalysersRef.current.set(peerId, {
           source,
           analyser,
+          rxPlayGain,
           data: new Uint8Array(analyser.frequencyBinCount) as Uint8Array<ArrayBuffer>,
           stream
         });
@@ -978,7 +998,7 @@ export function useMotoTalkieEngine() {
           let sum = 0;
           for (let i = 0; i < data.length; i++) sum += data[i];
           const rawPct = Math.min(100, Math.round((sum / data.length / 85) * 100));
-          const txLive = isLocallyTransmitting();
+          const txLive = isLocallyTransmitting() || (roleRef.current === "NONE" && selfMonitorRef.current);
           setTxLevel(txLive ? rawPct : 0);
 
           const curDsp = dspRef.current;
@@ -1033,6 +1053,7 @@ export function useMotoTalkieEngine() {
       const trackLabel = stream.getAudioTracks()[0]?.label || "BT-MIC";
       setActiveMicLabel(trackLabel.toUpperCase().slice(0, 10));
       applyMicrophoneGate();
+      syncOutgoingTrackToPeers();
       startLocalAudioMeter(stream);
     },
     [
@@ -1041,7 +1062,8 @@ export function useMotoTalkieEngine() {
       ensureAudioContextUnlocked,
       refreshAudioDevices,
       selectedMicId,
-      startLocalAudioMeter
+      startLocalAudioMeter,
+      syncOutgoingTrackToPeers
     ]
   );
 
@@ -1167,7 +1189,6 @@ export function useMotoTalkieEngine() {
           offerToReceiveVideo: false,
           iceRestart
         });
-        offer.sdp = tuneSdpForOpusVoice(offer.sdp || "");
         await session.pc.setLocalDescription(offer);
         sendSignal({
           type: "OFFER",
@@ -1175,7 +1196,9 @@ export function useMotoTalkieEngine() {
           rideCode: rideCodeRef.current,
           sdp: session.pc.localDescription?.sdp
         });
-      } catch {}
+      } catch (err) {
+        console.warn("createOffer/setLocalDescription failed", err);
+      }
     },
     [attachDataChannel, sendSignal]
   );
@@ -1205,7 +1228,11 @@ export function useMotoTalkieEngine() {
           if (voiceTargetRef.current !== "ALL" && voiceTargetRef.current !== remotePeerId) {
             sender.replaceTrack(null).catch(() => {});
           }
+        } else {
+          pc.addTransceiver("audio", { direction: "sendrecv" });
         }
+      } else {
+        pc.addTransceiver("audio", { direction: "sendrecv" });
       }
 
       const rawRxAudioEl = document.createElement("audio");
@@ -1278,9 +1305,10 @@ export function useMotoTalkieEngine() {
         try {
           await audioEl.play();
         } catch {
-          showBanner("TAP SCREEN TO UNLOCK RX AUDIO", false);
+          // AudioContext rxPlayGain fallback automatically outputs remote stream cleanly without user tap!
         }
         registerRxAnalyser(remotePeerId, remoteStream);
+        applyRemoteEchoDucking(false);
       };
 
       pc.oniceconnectionstatechange = () => {
@@ -1436,6 +1464,8 @@ export function useMotoTalkieEngine() {
       destroyPeerBroker();
 
       cleanupDspNodes();
+      selfMonitorRef.current = false;
+      setSelfMonitor(false);
       if (localMeterSourceRef.current) {
         try { localMeterSourceRef.current.disconnect(); } catch {}
         localMeterSourceRef.current = null;
@@ -1500,30 +1530,28 @@ export function useMotoTalkieEngine() {
     ]
   );
 
-  const connectDirectHostWs = useCallback(
-    (lanIp: string, wsPort = 8080) => {
-      const cleaned = (lanIp || "").trim().replace(/^https?:\/\//i, "").replace(/^wss?:\/\//i, "").split("/")[0];
-      if (!cleaned) return;
-      const hasPort = /:\d+$/.test(cleaned);
-      const targetHost = hasPort ? cleaned : `${cleaned}:${wsPort || 8080}`;
-      const url = `ws://${targetHost}`;
+  const altDirectWsRef = useRef<WebSocket | null>(null);
+
+  const openDirectWsUrl = useCallback(
+    (url: string, slot: "primary" | "alt") => {
+      const targetRef = slot === "primary" ? directHostWsRef : altDirectWsRef;
       if (
-        directHostWsRef.current &&
-        directHostWsRef.current.url === url &&
-        (directHostWsRef.current.readyState === WebSocket.OPEN ||
-          directHostWsRef.current.readyState === WebSocket.CONNECTING)
+        targetRef.current &&
+        targetRef.current.url === url &&
+        (targetRef.current.readyState === WebSocket.OPEN ||
+          targetRef.current.readyState === WebSocket.CONNECTING)
       ) {
         return;
       }
-      if (directHostWsRef.current) {
-        try { directHostWsRef.current.close(); } catch {}
-        directHostWsRef.current = null;
+      if (targetRef.current) {
+        try { targetRef.current.close(); } catch {}
+        targetRef.current = null;
       }
       try {
         const ws = new WebSocket(url);
-        directHostWsRef.current = ws;
+        targetRef.current = ws;
         ws.onopen = () => {
-          if (directHostWsRef.current !== ws) return;
+          if (targetRef.current !== ws) return;
           if (roleRef.current === "HOST" && rideCodeRef.current) {
             try {
               ws.send(
@@ -1559,7 +1587,7 @@ export function useMotoTalkieEngine() {
           } catch {}
         };
         ws.onclose = () => {
-          if (directHostWsRef.current === ws) directHostWsRef.current = null;
+          if (targetRef.current === ws) targetRef.current = null;
         };
         ws.onerror = () => {
           try { ws.close(); } catch {}
@@ -1567,6 +1595,23 @@ export function useMotoTalkieEngine() {
       } catch {}
     },
     [getCleanCallsign, lanInfo.lanIp, lanInfo.wsPort]
+  );
+
+  const connectDirectHostWs = useCallback(
+    (lanIp: string, wsPort?: number) => {
+      const cleaned = (lanIp || "").trim().replace(/^https?:\/\//i, "").replace(/^wss?:\/\//i, "").split("/")[0];
+      if (!cleaned) return;
+      const hasPort = /:\d+$/.test(cleaned);
+      if (hasPort || wsPort) {
+        const targetHost = hasPort ? cleaned : `${cleaned}:${wsPort || 8080}`;
+        openDirectWsUrl(`ws://${targetHost}`, "primary");
+      } else {
+        // Bare IP entered: probe both 8080 (Android APK / PWA server.js) and 45822 (Windows EXE)
+        openDirectWsUrl(`ws://${cleaned}:8080`, "primary");
+        openDirectWsUrl(`ws://${cleaned}:45822`, "alt");
+      }
+    },
+    [openDirectWsUrl]
   );
 
   const connectLocalLanWebSocket = useCallback(() => {
@@ -1709,7 +1754,29 @@ export function useMotoTalkieEngine() {
     }
 
     if (msg.type === "JOIN_REQUEST" && roleRef.current === "HOST" && msg.rideCode === rideCodeRef.current && msg.from) {
-      if (peersRef.current.has(msg.from)) removePeerSession(msg.from);
+      const existing = peersRef.current.get(msg.from);
+      if (existing) {
+        const ice = existing.pc.iceConnectionState;
+        const ageMs = Date.now() - existing.lastSeen;
+        if (existing.connected || ice === "connected" || ice === "completed") {
+          existing.lastSeen = Date.now();
+          broadcastRosterSync();
+          return;
+        }
+        // Ignore duplicate JOIN_REQUEST arriving across a second transport (UDP + PeerJS) while ICE is still handshaking
+        if (ageMs < 5000 && ice !== "failed" && ice !== "closed") {
+          if (existing.pc.localDescription?.sdp) {
+            sendSignal({
+              type: "OFFER",
+              to: msg.from,
+              rideCode: rideCodeRef.current,
+              sdp: existing.pc.localDescription.sdp
+            });
+          }
+          return;
+        }
+        removePeerSession(msg.from);
+      }
       const session = getOrCreatePeerSession(msg.from, msg.callsign, "UNIT");
       refreshOverallConnectionStatus();
       await initiateOfferToPeer(msg.from, false);
@@ -1734,7 +1801,6 @@ export function useMotoTalkieEngine() {
         session.remoteDescSet = true;
         await drainPendingIce(session);
         const answer = await session.pc.createAnswer();
-        answer.sdp = tuneSdpForOpusVoice(answer.sdp || "");
         await session.pc.setLocalDescription(answer);
         sendSignal({
           type: "ANSWER",
@@ -1743,7 +1809,9 @@ export function useMotoTalkieEngine() {
           sdp: session.pc.localDescription?.sdp
         });
         refreshOverallConnectionStatus();
-      } catch {}
+      } catch (err) {
+        console.warn("handleOffer/setLocalDescription failed", err);
+      }
       return;
     }
 
@@ -1877,6 +1945,12 @@ export function useMotoTalkieEngine() {
           } catch {}
         }
       });
+      if (roleRef.current === "CLIENT" && peersRef.current.size === 0 && pendingLanJoinRef.current) {
+        sendSignal({
+          ...pendingLanJoinRef.current,
+          msgId: `${peerIdRef.current}-retry-${Date.now()}`
+        });
+      }
       if (roleRef.current === "HOST") {
         let evicted = false;
         peersRef.current.forEach((peer, pId) => {
@@ -2058,6 +2132,9 @@ export function useMotoTalkieEngine() {
     const clean = val.toUpperCase().replace(/[^A-Z0-9\-_ ]/g, "");
     callsignRef.current = clean;
     setCallsignState(clean);
+    try {
+      if (clean) localStorage.setItem(CALLSIGN_STORAGE_KEY, clean);
+    } catch {}
   }, []);
 
   const hostChannel = useCallback(async () => {
@@ -2098,7 +2175,7 @@ export function useMotoTalkieEngine() {
         setLanInfo({ active: true, lanIp: lanRes.lanIp, wsPort: lanRes.wsPort });
       }
       if (manualHostIp.trim()) {
-        connectDirectHostWs(manualHostIp.trim(), 8080);
+        connectDirectHostWs(manualHostIp.trim());
       }
 
       initHostPeerBroker(newCode);
@@ -2155,13 +2232,13 @@ export function useMotoTalkieEngine() {
       .catch(() => {});
 
     if (manualHostIp.trim()) {
-      connectDirectHostWs(manualHostIp.trim(), 8080);
+      connectDirectHostWs(manualHostIp.trim());
     }
   }, [connectDirectHostWs, connectLocalLanWebSocket, ensureAudioContextUnlocked, getCleanCallsign, manualHostIp, setAppTab]);
 
   const sweepNearbyHosts = useCallback(() => {
     connectLocalLanWebSocket();
-    if (manualHostIp.trim()) connectDirectHostWs(manualHostIp.trim(), 8080);
+    if (manualHostIp.trim()) connectDirectHostWs(manualHostIp.trim());
     playRadioBeep(audioCtxRef.current, 1050, 0.04);
     pruneAndUpdateDiscoveredRides();
   }, [connectDirectHostWs, connectLocalLanWebSocket, manualHostIp, pruneAndUpdateDiscoveredRides]);
@@ -2174,7 +2251,7 @@ export function useMotoTalkieEngine() {
         localStorage.setItem("mototalkie_manual_host_ip", clean);
       } catch {}
       if (!clean) return;
-      connectDirectHostWs(clean, 8080);
+      connectDirectHostWs(clean);
       showBanner(`LINKING RELAY ${clean}`, false, false);
     },
     [connectDirectHostWs, showBanner]
@@ -2492,7 +2569,6 @@ export function useMotoTalkieEngine() {
     });
     attachDataChannel(session, session.pc.createDataChannel("mototalkie-chat"));
     const offer = await session.pc.createOffer({ offerToReceiveAudio: true });
-    offer.sdp = tuneSdpForOpusVoice(offer.sdp || "");
     await session.pc.setLocalDescription(offer);
     await new Promise<void>((resolve) => {
       if (session.pc.iceGatheringState === "complete") return resolve();
@@ -2549,7 +2625,6 @@ export function useMotoTalkieEngine() {
       await session.pc.setRemoteDescription({ type: offerDesc.type, sdp: offerDesc.sdp });
       session.remoteDescSet = true;
       const answer = await session.pc.createAnswer();
-      answer.sdp = tuneSdpForOpusVoice(answer.sdp || "");
       await session.pc.setLocalDescription(answer);
       await new Promise<void>((resolve) => {
         if (session.pc.iceGatheringState === "complete") return resolve();
@@ -2574,22 +2649,92 @@ export function useMotoTalkieEngine() {
   );
 
   const updateDsp = useCallback(
-    (updater: (prev: DspState) => DspState, rebuildTrack = false) => {
-      setDsp((prev) => {
-        const next = updater(prev);
-        dspRef.current = next;
-        const wantTx = shouldApplyDspTo(next, "TX");
-        if (rebuildTrack || Boolean(dspNodesRef.current) !== wantTx) {
-          if (rawMicStreamRef.current) syncOutgoingTrackToPeers();
-        } else if (dspNodesRef.current) {
-          applyDspParamsToGraph(audioCtxRef.current, dspNodesRef.current, next, isLocallyTransmitting());
+    (updater: (prev: DspState) => DspState, forceRebuild = false) => {
+      const ctx = ensureAudioContextUnlocked();
+      const prev = dspRef.current;
+      const next = updater(prev);
+      dspRef.current = next;
+      setDsp(next);
+
+      const needTxNode =
+        shouldApplyDspTo(next, "TX") || (roleRef.current === "NONE" && selfMonitorRef.current);
+      const hasTxNode = Boolean(dspNodesRef.current);
+
+      if (rawMicStreamRef.current) {
+        if (forceRebuild && hasTxNode !== needTxNode) {
+          syncOutgoingTrackToPeers();
+        } else if (!needTxNode && hasTxNode) {
+          syncOutgoingTrackToPeers();
+        } else if (needTxNode && !hasTxNode) {
+          syncOutgoingTrackToPeers();
+        } else if (dspNodesRef.current && ctx) {
+          applyDspParamsToGraph(
+            ctx,
+            dspNodesRef.current,
+            next,
+            isLocallyTransmitting(),
+            selfMonitorRef.current
+          );
         }
-        peersRef.current.forEach((peer) => applyRxDspPipeline(peer));
-        return next;
-      });
+      }
+      peersRef.current.forEach((peer) => applyRxDspPipeline(peer));
     },
-    [applyRxDspPipeline, isLocallyTransmitting, syncOutgoingTrackToPeers]
+    [applyRxDspPipeline, ensureAudioContextUnlocked, isLocallyTransmitting, syncOutgoingTrackToPeers]
   );
+
+  const toggleSelfMonitor = useCallback(async () => {
+    const ctx = ensureAudioContextUnlocked();
+    const next = !selfMonitorRef.current;
+    selfMonitorRef.current = next;
+    setSelfMonitor(next);
+
+    if (next) {
+      try {
+        if (!rawMicStreamRef.current) {
+          await captureLocalMicrophone();
+        } else if (shouldApplyDspTo(dspRef.current, "TX") || roleRef.current === "NONE") {
+          syncOutgoingTrackToPeers();
+        }
+        applyMicrophoneGate();
+        if (dspNodesRef.current && ctx) {
+          applyDspParamsToGraph(ctx, dspNodesRef.current, dspRef.current, true, true);
+        }
+        showBanner("VOICE MONITOR ON — USE HEADPHONES", false, false);
+      } catch (err) {
+        selfMonitorRef.current = false;
+        setSelfMonitor(false);
+        showBanner(err instanceof Error ? err.message : "MIC PERMISSION NEEDED", true, false);
+      }
+    } else {
+      if (dspNodesRef.current && ctx) {
+        applyDspParamsToGraph(ctx, dspNodesRef.current, dspRef.current, isLocallyTransmitting(), false);
+      }
+      if (roleRef.current === "NONE") {
+        cleanupDspNodes();
+      selfMonitorRef.current = false;
+      setSelfMonitor(false);
+        if (rawMicStreamRef.current) {
+          rawMicStreamRef.current.getTracks().forEach((t) => t.stop());
+          rawMicStreamRef.current = null;
+          localStreamRef.current = null;
+        }
+        setTxLevel(0);
+      } else {
+        applyMicrophoneGate();
+        if (!shouldApplyDspTo(dspRef.current, "TX")) {
+          syncOutgoingTrackToPeers();
+        }
+      }
+    }
+  }, [
+    applyMicrophoneGate,
+    captureLocalMicrophone,
+    cleanupDspNodes,
+    ensureAudioContextUnlocked,
+    isLocallyTransmitting,
+    showBanner,
+    syncOutgoingTrackToPeers
+  ]);
 
   const selectDspScope = useCallback(
     (scope: DspScope) => {
@@ -2600,8 +2745,8 @@ export function useMotoTalkieEngine() {
   );
 
   const selectDspPreset = useCallback(
-    (preset: Exclude<DspPreset, "CUSTOM">) => {
-      const cfg = DSP_PRESETS[preset];
+    (preset: DspPreset) => {
+      const cfg = VOICE_PRESETS[preset] || VOICE_PRESETS.BYPASS;
       updateDsp(
         (prev) => ({
           ...prev,
@@ -2609,20 +2754,28 @@ export function useMotoTalkieEngine() {
           hpf: cfg.hpf,
           lpf: cfg.lpf,
           noise: cfg.noise,
-          gate: cfg.gate,
-          voiceNc: cfg.nc,
+          gate: 0,
+          voiceNc: false,
           comp: cfg.comp,
           squelchTail: cfg.squelch
         }),
-        true
+        false
       );
-      if (preset === "DEFENCE") {
+      if (preset === "ROBOT" || preset === "CYBORG") {
         playKeyUpTone(audioCtxRef.current, { ...dspRef.current, preset, squelchTail: cfg.squelch });
       } else {
         playRadioBeep(audioCtxRef.current, preset === "BYPASS" ? 900 : 1400, 0.05);
       }
     },
     [updateDsp]
+  );
+
+  const toggleDspPreset = useCallback(
+    (preset: Exclude<DspPreset, "BYPASS">) => {
+      const next: DspPreset = dspRef.current.preset === preset ? "BYPASS" : preset;
+      selectDspPreset(next);
+    },
+    [selectDspPreset]
   );
 
   const testOfflineNotification = useCallback(async () => {
@@ -2763,20 +2916,21 @@ export function useMotoTalkieEngine() {
   const isHost = role === "HOST";
   const transmitting = isLocallyTransmitting();
   const activeDspBadge =
-    (dsp.preset === "CUSTOM" ? "CUSTOM" : DSP_PRESETS[dsp.preset]?.label || dsp.preset) +
-    ` (${dsp.scope})`;
+    (VOICE_PRESETS[dsp.preset]?.label || "CLEAN") + ` (${dsp.scope})`;
+  const hostCallsign = isHost
+    ? getCleanCallsign()
+    : rosterCards.find((r) => r.role === "HOST")?.callsign || "HOST";
 
   return {
     platform,
-    theme,
     mode,
-    setTheme: (t: ThemeName) => applyThemeAndMode(t, mode),
-    toggleMode: () => applyThemeAndMode(theme, mode === "dark" ? "light" : "dark"),
+    toggleMode: () => applyThemeAndMode(mode === "dark" ? "light" : "dark"),
     activeTab,
     setAppTab,
     screen,
     role,
     isHost,
+    hostCallsign,
     rideCode,
     callsign,
     updateCallsign,
@@ -2823,9 +2977,12 @@ export function useMotoTalkieEngine() {
       refreshAudioDevices(true);
     },
     dsp,
+    selfMonitor,
+    toggleSelfMonitor,
     activeDspBadge,
     selectDspScope,
     selectDspPreset,
+    toggleDspPreset,
     updateDsp,
     banner,
     hideBanner,

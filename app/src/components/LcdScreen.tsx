@@ -1,95 +1,133 @@
 import React from "react";
-import type { RoleName } from "../types/radio";
+import type { DspPreset, RoleName } from "../types/radio";
+import { SquadIcon } from "./Icons";
 
 interface LcdScreenProps {
   role: RoleName;
   screen: "HOME" | "JOIN" | "INTERCOM";
-  statusText: string;
-  statusKind: "ready" | "linked" | "syncing" | "tx" | "linking";
+  hostCallsign: string;
   rideCode: string;
-  voiceTargetLabel: string;
   statNodes: number;
-  statRtt: string;
   txLevel: number;
   rxLevel: number;
   activeMicLabel: string;
   activeSpeakerLabel: string;
+  voicePreset?: DspPreset;
+  compact?: boolean;
+}
+
+function buildHeartbeatPath(levelPct: number, seedOffset: number): string {
+  const amp = Math.max(1.8, (levelPct / 100) * 11.2);
+  const w = 180;
+  const mid = 14;
+  const pts = [
+    [0, mid],
+    [16, mid],
+    [22, mid - amp * 0.25],
+    [27, mid + amp * 0.22],
+    [33, mid - amp * 0.95],
+    [39, mid + amp * 0.85],
+    [45, mid - amp * 0.36],
+    [52, mid],
+    [76, mid],
+    [82, mid - amp * (0.3 + seedOffset * 0.08)],
+    [87, mid + amp * 0.28],
+    [93, mid - amp * 1.0],
+    [99, mid + amp * 0.82],
+    [106, mid - amp * 0.3],
+    [114, mid],
+    [136, mid],
+    [142, mid - amp * 0.22],
+    [148, mid - amp * 0.82],
+    [154, mid + amp * 0.72],
+    [160, mid - amp * 0.24],
+    [167, mid],
+    [w, mid]
+  ];
+  return pts.map((pt, idx) => `${idx === 0 ? "M" : "L"}${pt[0].toFixed(1)} ${pt[1].toFixed(1)}`).join(" ");
 }
 
 export const LcdScreen: React.FC<LcdScreenProps> = ({
   role,
-  screen,
-  statusText,
-  statusKind,
+  hostCallsign,
   rideCode,
-  voiceTargetLabel,
   statNodes,
-  statRtt,
   txLevel,
   rxLevel,
-  activeMicLabel,
-  activeSpeakerLabel
+  compact = false
 }) => {
-  const roleBadge =
-    role === "HOST"
-      ? "HOST"
-      : role === "CLIENT"
-      ? screen === "JOIN"
-        ? "SCAN"
-        : "RX UNIT"
-      : "STANDBY";
-
-  const isPulse = statusKind === "syncing" || statusKind === "tx";
-  const dotBg =
-    statusKind === "linked" || statusKind === "tx" ? "var(--lcd-text)" : "var(--lcd-sub)";
+  const roleBadge = role === "HOST" ? "HOST" : "RIDER";
+  const txPath = buildHeartbeatPath(txLevel, 0);
+  const rxPath = buildHeartbeatPath(rxLevel, 1);
 
   return (
-    <section aria-label="Radio LCD" className="radio-lcd">
-      <div className="lcd-top-row">
-        <span className="mono tel-role">{roleBadge}</span>
-        <span className="tel-status">
-          <span
-            className={`status-dot${isPulse ? " pulse" : ""}`}
-            style={{ background: dotBg }}
-            aria-hidden="true"
-          />
-          <span className="mono">{statusText}</span>
-        </span>
+    <div className="lcd-outer-group">
+      {/* Device count badge sits cleanly above LCD */}
+      <div className="lcd-device-count-row">
+        <div className="lcd-count-pill mono" aria-label={`Connected devices: ${statNodes}`}>
+          <SquadIcon size={13} />
+          <span>{statNodes}</span>
+        </div>
       </div>
 
-      <div className="lcd-mid-row">
-        <div>
-          <span className="mono lcd-mini-label">CH CODE</span>
-          <span className="mono tel-code">{rideCode || "----"}</span>
+      {/* Style 2: Dark Carbon OLED Telemetry LCD (switches crisp white-silver in Day mode) */}
+      <section
+        aria-label="Radio LCD"
+        className={`radio-lcd style2-oled${compact ? " compact" : " enlarged"}`}
+      >
+        <div className="lcd-top-grid">
+          <span className="mono tel-role">{roleBadge}</span>
+          <span className="mono tel-host-center">{hostCallsign || "RIDER-01"}</span>
+          <span aria-hidden="true" />
         </div>
-        <div style={{ textAlign: "right" }}>
-          <span className="mono lcd-mini-label">{voiceTargetLabel}</span>
-          <span className="mono tel-sub">
-            <span>{statNodes}</span> | <span>{statRtt}</span>
+
+        <div className="lcd-code-row-style2">
+          <span className="mono tel-code">{rideCode || "----"}</span>
+          <span className="mono lcd-ch-side">
+            CH
+            <br />
+            CODE
           </span>
         </div>
-      </div>
 
-      <div className="tel-meters">
-        <div className="meter-col">
-          <div className="mono meter-head">
-            <span>TX MIC</span>
-            <span className="meter-dev">{activeMicLabel}</span>
+        <div className="tel-ecg-stack">
+          <div className="ecg-lane ecg-tx">
+            <svg viewBox="0 0 180 28" preserveAspectRatio="none" className="ecg-svg" aria-hidden="true">
+              <path
+                d={txPath}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="mono ecg-tag">
+              TX
+              <br />
+              MIC
+            </span>
           </div>
-          <div className="meter-track">
-            <div className="meter-fill-tx" style={{ width: `${txLevel}%` }} />
+
+          <div className="ecg-lane ecg-rx">
+            <svg viewBox="0 0 180 28" preserveAspectRatio="none" className="ecg-svg" aria-hidden="true">
+              <path
+                d={rxPath}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="mono ecg-tag">
+              RX
+              <br />
+              EAR
+            </span>
           </div>
         </div>
-        <div className="meter-col">
-          <div className="mono meter-head">
-            <span>RX EAR</span>
-            <span className="meter-dev">{activeSpeakerLabel}</span>
-          </div>
-          <div className="meter-track">
-            <div className="meter-fill-rx" style={{ width: `${rxLevel}%` }} />
-          </div>
-        </div>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 };

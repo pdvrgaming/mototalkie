@@ -1,11 +1,23 @@
-export type ThemeName = "tactical" | "moto" | "stealth" | "retro" | "mil-spec";
 export type ThemeMode = "dark" | "light";
 export type AppTab = "RADIO" | "SQUAD" | "CHAT" | "ALERTS" | "SETUP";
 export type ScreenName = "HOME" | "JOIN" | "INTERCOM";
 export type RoleName = "NONE" | "HOST" | "CLIENT";
 export type TxMode = "CONTINUOUS" | "PTT";
 export type DspScope = "TX" | "RX" | "BOTH";
-export type DspPreset = "BYPASS" | "WALKIE" | "TELEPHONY" | "DEFENCE" | "VOICE_NC" | "WIND" | "CUSTOM";
+export type DspPreset =
+  | "BYPASS"
+  | "ROBOT"
+  | "CHIPMUNK"
+  | "MONSTER"
+  | "ALIEN"
+  | "WALKIE"
+  | "GHOST"
+  | "BABY"
+  | "MEGAPHONE"
+  | "CYBORG"
+  | "HELIUM"
+  | "DARTH";
+
 export type ChannelScope = "public" | "private";
 
 export interface ChannelItem {

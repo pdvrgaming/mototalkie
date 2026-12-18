@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  ALL_11_VOICE_KEYS,
   DSP_CURVES,
-  DSP_PRESETS,
+  PITCH_BUFFER_SAMPLES,
+  VOICE_PRESETS,
+  buildPitchQuadSamples,
+  computePitchClockSpec,
   isDspGraphActive,
   pickCurveForPreset,
   shouldApplyDspTo
@@ -40,14 +44,29 @@ describe("DSP Engine", () => {
     expect(shouldApplyDspTo(baseDsp, "RX")).toBe(false);
   });
 
-  it("activates TX/RX selectively based on dspScope", () => {
+  it("activates TX/RX selectively based on dspScope across 11 character voices", () => {
     const walkieTx: DspState = { ...baseDsp, preset: "WALKIE", scope: "TX" };
     expect(isDspGraphActive(walkieTx)).toBe(true);
     expect(shouldApplyDspTo(walkieTx, "TX")).toBe(true);
     expect(shouldApplyDspTo(walkieTx, "RX")).toBe(false);
     expect(pickCurveForPreset("WALKIE")).toBe(DSP_CURVES.walkie);
-    expect(pickCurveForPreset("DEFENCE")).toBe(DSP_CURVES.defence);
-    expect(DSP_PRESETS.WIND.nc).toBe(true);
+    expect(pickCurveForPreset("ROBOT")).toBe(DSP_CURVES.crunch);
+    expect(ALL_11_VOICE_KEYS.length).toBe(11);
+    expect(VOICE_PRESETS.CHIPMUNK.semitones).toBeGreaterThan(5);
+    expect(VOICE_PRESETS.MONSTER.semitones).toBeLessThan(-5);
+
+    const up = computePitchClockSpec(VOICE_PRESETS.CHIPMUNK.semitones, 48000);
+    const dn = computePitchClockSpec(VOICE_PRESETS.MONSTER.semitones, 48000);
+    expect(up.direction).toBe("up");
+    expect(up.ratio).toBeGreaterThan(1.4);
+    expect(dn.direction).toBe("down");
+    expect(dn.ratio).toBeLessThan(0.7);
+
+    const quad = buildPitchQuadSamples("up");
+    expect(quad.delayA.length).toBe(PITCH_BUFFER_SAMPLES);
+    for (let i = 0; i < PITCH_BUFFER_SAMPLES; i += 257) {
+      expect(quad.envA[i] + quad.envB[i]).toBeCloseTo(1.0, 4);
+    }
   });
 });
 

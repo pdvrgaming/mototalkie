@@ -147,6 +147,76 @@ export interface LanBridgeHandle {
 
 export const UDP_LAN_PORT = 45821;
 export const EMBEDDED_WS_PORT = 8080;
+const UDP_SAFE_CHUNK_CHARS = 780;
+
+export function splitUdpPacketChunks(packet: SignalEnvelope): string[] {
+  const fullJson = JSON.stringify(packet);
+  if (fullJson.length <= UDP_SAFE_CHUNK_CHARS + 120) {
+    return [fullJson];
+  }
+  const chunkId = `${packet.from || "MT"}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const total = Math.ceil(fullJson.length / UDP_SAFE_CHUNK_CHARS);
+  const out: string[] = [];
+  for (let idx = 0; idx < total; idx++) {
+    const data = fullJson.slice(idx * UDP_SAFE_CHUNK_CHARS, (idx + 1) * UDP_SAFE_CHUNK_CHARS);
+    out.push(
+      JSON.stringify({
+        type: "MT_CHUNK",
+        from: packet.from,
+        to: packet.to,
+        msgId: `${chunkId}:${idx}`,
+        chunkId,
+        idx,
+        total,
+        data
+      })
+    );
+  }
+  return out;
+}
+
+export function createLanChunkReassembler(onComplete: (pkt: SignalEnvelope) => void) {
+  const pending = new Map<string, { parts: Array<string | undefined>; total: number; ts: number }>();
+  return (rawOrObj: string | Record<string, unknown>) => {
+    try {
+      const parsed =
+        typeof rawOrObj === "string"
+          ? (JSON.parse(rawOrObj) as Record<string, unknown>)
+          : rawOrObj;
+      if (!parsed || typeof parsed !== "object") return;
+      if (parsed.type === "MT_CHUNK" && typeof parsed.chunkId === "string") {
+        const chunkId = parsed.chunkId;
+        const idx = Number(parsed.idx);
+        const total = Number(parsed.total);
+        const data = String(parsed.data || "");
+        if (!Number.isInteger(idx) || !Number.isInteger(total) || total < 1 || idx < 0 || idx >= total) {
+          return;
+        }
+        const now = Date.now();
+        for (const [k, v] of pending.entries()) {
+          if (now - v.ts > 8000) pending.delete(k);
+        }
+        let slot = pending.get(chunkId);
+        if (!slot) {
+          slot = { parts: new Array<string | undefined>(total), total, ts: now };
+          pending.set(chunkId, slot);
+        }
+        slot.parts[idx] = data;
+        let count = 0;
+        for (let i = 0; i < total; i++) {
+          if (slot.parts[i] !== undefined) count++;
+        }
+        if (count === total) {
+          pending.delete(chunkId);
+          const full = JSON.parse(slot.parts.join("")) as SignalEnvelope;
+          onComplete(full);
+        }
+        return;
+      }
+      onComplete(parsed as SignalEnvelope);
+    } catch {}
+  };
+}
 
 export function createNativeLanBridge(
   onPacket: (msg: SignalEnvelope) => void,
@@ -158,6 +228,7 @@ export function createNativeLanBridge(
   let unlistenTauri: (() => void) | null = null;
   let unlistenCapPacket: { remove: () => Promise<void> } | null = null;
   let unlistenCapAction: { remove: () => Promise<void> } | null = null;
+  const decodePacket = createLanChunkReassembler(onPacket);
 
   return {
     get active() {
@@ -177,10 +248,7 @@ export function createNativeLanBridge(
           const { listen } = await import("@tauri-apps/api/event");
           if (!unlistenTauri) {
             unlistenTauri = await listen<string>("lan-packet", (event) => {
-              try {
-                const parsed = JSON.parse(event.payload) as SignalEnvelope;
-                onPacket(parsed);
-              } catch {}
+              decodePacket(event.payload);
             });
           }
           const res = await invoke<{ lanIp: string; wsPort: number }>("start_lan_radio", {
@@ -203,9 +271,7 @@ export function createNativeLanBridge(
           if (!unlistenCapPacket) {
             unlistenCapPacket = await LanRadioNative.addListener("lanPacket", (ev) => {
               if (!ev?.json) return;
-              try {
-                onPacket(JSON.parse(ev.json) as SignalEnvelope);
-              } catch {}
+              decodePacket(ev.json);
             });
           }
           if (!unlistenCapAction && onCallAction) {
@@ -262,11 +328,13 @@ export function createNativeLanBridge(
 
     async send(packet) {
       const platform = detectPlatform();
-      const json = JSON.stringify(packet);
+      const frames = splitUdpPacketChunks(packet);
       if (platform === "windows") {
         try {
           const { invoke } = await import("@tauri-apps/api/core");
-          await invoke("send_lan_packet", { json });
+          for (const json of frames) {
+            await invoke("send_lan_packet", { json });
+          }
           return true;
         } catch {
           return false;
@@ -274,7 +342,9 @@ export function createNativeLanBridge(
       }
       if (platform === "android" || platform === "ios") {
         try {
-          await LanRadioNative.sendPacket({ json });
+          for (const json of frames) {
+            await LanRadioNative.sendPacket({ json });
+          }
           return true;
         } catch {
           return false;

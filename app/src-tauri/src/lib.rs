@@ -40,12 +40,24 @@ struct LanStartResponse {
 }
 
 fn detect_lan_ipv4() -> String {
-    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
-        if sock.connect("192.168.1.1:80").is_ok() {
-            if let Ok(addr) = sock.local_addr() {
-                let ip = addr.ip().to_string();
-                if ip != "0.0.0.0" && !ip.starts_with("127.") {
-                    return ip;
+    let probes = [
+        "192.168.43.1:80",
+        "172.20.10.1:80",
+        "192.168.137.1:80",
+        "192.168.1.1:80",
+        "192.168.0.1:80",
+        "10.0.0.1:80",
+        "8.8.8.8:80",
+        "169.254.0.1:80",
+    ];
+    for target in probes {
+        if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
+            if sock.connect(target).is_ok() {
+                if let Ok(addr) = sock.local_addr() {
+                    let ip = addr.ip().to_string();
+                    if ip != "0.0.0.0" && !ip.starts_with("127.") {
+                        return ip;
+                    }
                 }
             }
         }

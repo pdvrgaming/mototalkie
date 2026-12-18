@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#14171c" id="metaThemeColor" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Moto Talkie" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <title>Moto Talkie — Tactical Radio Intercom</title>
   <meta name="description" content="Moto Talkie is an offline-first peer-to-peer WebRTC motorcycle and group walkie-talkie intercom PWA with local Wi-Fi, hotspot, QR pairing, and real-time voice DSP filters." />
   <meta name="keywords" content="Moto Talkie, MotoTalkie, motorcycle intercom, offline walkie talkie, WebRTC intercom, helmet radio PWA, P2P voice chat, group ride radio" />
@@ -435,6 +435,7 @@
       max-width: 480px;
       height: 100dvh;
       max-height: 100dvh;
+      padding-top: env(safe-area-inset-top);
       background-color: var(--bg-app);
       background-image: var(--app-pattern);
       display: flex;
@@ -1891,7 +1892,7 @@
       </button>
     </nav>
 
-    <div id="remoteAudioBin" class="hidden"></div>
+    <div id="remoteAudioBin" aria-hidden="true" style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden;"></div>
 
     <!-- CUSTOM IN-APP CLOSE CHANNEL CONFIRMATION MODAL -->
     <div id="closeChannelModal" role="alertdialog" aria-modal="true" aria-labelledby="closeModalTitle" class="modal-backdrop hidden">
@@ -3376,7 +3377,11 @@
           if (track) {
             const sender = pc.addTrack(track, state.localStream);
             if (state.voiceTarget !== "ALL" && state.voiceTarget !== remotePeerId) sender.replaceTrack(null).catch(() => {});
+          } else {
+            pc.addTransceiver("audio", { direction: "sendrecv" });
           }
+        } else {
+          pc.addTransceiver("audio", { direction: "sendrecv" });
         }
 
         const rawRxAudioEl = document.createElement("audio");
@@ -3485,7 +3490,6 @@
         try {
           if (!session.dc && !iceRestart) attachDataChannel(session, session.pc.createDataChannel("mototalkie-chat"));
           const offer = await session.pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: false, iceRestart });
-          offer.sdp = tuneSdpForOpusVoice(offer.sdp);
           await session.pc.setLocalDescription(offer);
           sendSignal({ type: "OFFER", to: targetPeerId, rideCode: state.rideCode, sdp: session.pc.localDescription.sdp });
         } catch (_) {}
@@ -3561,7 +3565,6 @@
             session.remoteDescSet = true;
             await drainPendingIce(session);
             const answer = await session.pc.createAnswer();
-            answer.sdp = tuneSdpForOpusVoice(answer.sdp);
             await session.pc.setLocalDescription(answer);
             sendSignal({ type: "ANSWER", to: msg.from, rideCode: state.rideCode, sdp: session.pc.localDescription.sdp });
             refreshOverallConnectionStatus();
@@ -4287,7 +4290,6 @@
         const session = getOrCreatePeerSession("OFFLINE-HOST", "OFFLINE HOST", "HOST", { offlineOnly: true, isManualOffline: true });
         attachDataChannel(session, session.pc.createDataChannel("mototalkie-chat"));
         const offer = await session.pc.createOffer({ offerToReceiveAudio: true });
-        offer.sdp = tuneSdpForOpusVoice(offer.sdp);
         await session.pc.setLocalDescription(offer);
         await waitForIceGatheringComplete(session.pc, 1500);
         const token = await encodeSdpToken(session.pc.localDescription, { peerId: state.peerId, callsign: getCleanCallsign() });
@@ -4326,7 +4328,6 @@
         await session.pc.setRemoteDescription({ type: offerDesc.type, sdp: offerDesc.sdp });
         session.remoteDescSet = true;
         const answer = await session.pc.createAnswer();
-        answer.sdp = tuneSdpForOpusVoice(answer.sdp);
         await session.pc.setLocalDescription(answer);
         await waitForIceGatheringComplete(session.pc, 1500);
         const token = await encodeSdpToken(session.pc.localDescription, { peerId: state.peerId, callsign: getCleanCallsign(), rideCode: state.rideCode });

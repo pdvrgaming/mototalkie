@@ -1,5 +1,6 @@
 import React from "react";
 import type { AlertItem } from "../types/radio";
+import { AlertsIcon, WifiBroadcastIcon, WarnTriangleIcon } from "./Icons";
 
 interface AlertsTabProps {
   visible: boolean;
@@ -12,30 +13,41 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({ visible, notifications, on
 
   return (
     <section className="tab-pane" style={{ flex: 1 }}>
-      <div className="card" style={{ flex: 1, minHeight: 0 }}>
-        <div className="row-between">
-          <span className="mono" style={{ fontSize: "11px", fontWeight: 800, color: "var(--accent-text)" }}>
-            NOTIFICATIONS
-          </span>
-          <button type="button" className="mini-btn mono" style={{ color: "#ef4444" }} onClick={onClearAll}>
-            CLEAR ALL
-          </button>
-        </div>
+      <div className="row-between" style={{ flexShrink: 0 }}>
+        <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--text-muted)" }}>
+          RIDE LOG ({notifications.length})
+        </span>
+        <button type="button" className="btn-clear-orange" onClick={onClearAll}>
+          Clear All
+        </button>
+      </div>
 
-        <div className="scroll-list mono">
-          {notifications.length === 0 ? (
-            <div style={{ fontSize: "11px", color: "var(--text-dim)", textAlign: "center", padding: "18px 0" }}>
-              NO NOTIFICATIONS
-            </div>
-          ) : (
-            notifications.map((n) => (
-              <div key={n.id} className={`alert-row${n.isError ? " err" : ""}`}>
-                <span style={{ fontWeight: 700 }}>{n.message}</span>
-                <span style={{ fontSize: "9px", color: "var(--text-dim)", flexShrink: 0 }}>{n.time}</span>
+      <div className="scroll-list">
+        {notifications.length === 0 ? (
+          <div className="card" style={{ alignItems: "center", padding: "24px 14px" }}>
+            <span className="mono" style={{ fontSize: "11px", color: "var(--text-dim)" }}>
+              NO NOTIFICATIONS YET
+            </span>
+          </div>
+        ) : (
+          notifications.map((n) => (
+            <div key={n.id} className={`alert-card-row${n.isError ? " err" : ""}`}>
+              <div className={`alert-icon-circle${n.isError ? " err" : ""}`}>
+                {n.isError ? (
+                  <WarnTriangleIcon size={16} color="#ef4444" />
+                ) : n.message.includes("CALL") || n.message.includes("RING") ? (
+                  <AlertsIcon size={16} />
+                ) : (
+                  <WifiBroadcastIcon size={16} />
+                )}
               </div>
-            ))
-          )}
-        </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="alert-card-title">{n.message}</div>
+              </div>
+              <span className="alert-card-time mono">{n.time}</span>
+            </div>
+          ))
+        )}
       </div>
     </section>
   );

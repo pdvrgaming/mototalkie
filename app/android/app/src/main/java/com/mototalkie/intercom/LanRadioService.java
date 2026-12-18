@@ -11,6 +11,8 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.media.RingtoneManager;
 import android.net.wifi.WifiManager;
 import android.os.Build;
@@ -135,6 +137,9 @@ public class LanRadioService extends Service {
             } catch (Throwable ignored) {}
         }
 
+        boolean inActiveRide = "HOST".equals(mode) || "CLIENT".equals(mode);
+        configureVoiceAudioRoute(inActiveRide);
+
         if (!running) {
             running = true;
             acquireLocks();
@@ -155,6 +160,7 @@ public class LanRadioService extends Service {
         }
         wsClients.clear();
         releaseLocks();
+        configureVoiceAudioRoute(false);
         executor.shutdownNow();
         super.onDestroy();
     }
@@ -163,6 +169,36 @@ public class LanRadioService extends Service {
     @Override
     public IBinder onBind(Intent intent) {
         return null;
+    }
+
+    private void configureVoiceAudioRoute(boolean active) {
+        try {
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            if (active) {
+                boolean hasHeadsetOrBt = false;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    for (AudioDeviceInfo dev : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                        int t = dev.getType();
+                        if (t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                                || t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                                || t == AudioDeviceInfo.TYPE_BLE_HEADSET
+                                || t == AudioDeviceInfo.TYPE_BLE_SPEAKER
+                                || t == AudioDeviceInfo.TYPE_WIRED_HEADSET
+                                || t == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                                || t == AudioDeviceInfo.TYPE_USB_HEADSET) {
+                            hasHeadsetOrBt = true;
+                            break;
+                        }
+                    }
+                }
+                am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                am.setSpeakerphoneOn(!hasHeadsetOrBt);
+            } else {
+                am.setSpeakerphoneOn(false);
+                am.setMode(AudioManager.MODE_NORMAL);
+            }
+        } catch (Throwable ignored) {}
     }
 
     private void acquireLocks() {

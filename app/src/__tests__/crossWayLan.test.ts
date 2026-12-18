@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import dgram from "node:dgram";
 import { spawn } from "node:child_process";
 import path from "node:path";
+import { createLanChunkReassembler, splitUdpPacketChunks } from "../native/platformBridge";
+import type { SignalEnvelope } from "../types/radio";
 
 describe("Cross-Way Offline LAN Protocol (UDP + WebSocket)", () => {
   it("exchanges HOST_BEACON, CALL_RING, and MOD_WARN packets over local UDP without internet", async () => {
@@ -114,5 +116,31 @@ describe("Cross-Way Offline LAN Protocol (UDP + WebSocket)", () => {
     } finally {
       child.kill();
     }
+  });
+
+  it("chunks and reassembles oversized OFFER SDPs below Wi-Fi 1472-byte UDP MTU", () => {
+    const bigSdp = "v=0\r\n" + "a=candidate:1 1 udp 2122260223 192.168.43.1 54000 typ host\r\n".repeat(45);
+    const offerPkt: SignalEnvelope = {
+      type: "OFFER",
+      from: "BT-HOST-1",
+      to: "BT-RIDER-2",
+      rideCode: "4821",
+      sdp: bigSdp
+    };
+    const chunks = splitUdpPacketChunks(offerPkt);
+    expect(chunks.length).toBeGreaterThan(2);
+    for (const c of chunks) {
+      expect(Buffer.byteLength(c, "utf8")).toBeLessThan(1100);
+    }
+
+    const decoded: SignalEnvelope[] = [];
+    const receiver = createLanChunkReassembler((pkt) => decoded.push(pkt));
+    // Deliver out of order to simulate Wi-Fi UDP packets
+    for (let i = chunks.length - 1; i >= 0; i--) {
+      receiver(chunks[i]);
+    }
+    expect(decoded.length).toBe(1);
+    expect(decoded[0].type).toBe("OFFER");
+    expect(decoded[0].sdp).toBe(bigSdp);
   });
 });

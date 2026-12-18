@@ -3,6 +3,7 @@ import type { PeerCardView } from "../types/radio";
 import { buildJoinUrl } from "../engine/useMotoTalkieEngine";
 import { renderQrInto } from "../engine/qr";
 import { QrScannerView } from "./QrScannerView";
+import { AlertsIcon, MicLiveIcon } from "./Icons";
 
 interface SquadTabProps {
   visible: boolean;
@@ -221,33 +222,34 @@ export const SquadTab: React.FC<SquadTabProps> = ({
         </div>
       )}
 
+      <div className="crew-top-actions">
+        <button
+          type="button"
+          className="crew-action-orange"
+          onClick={() => onRingPeer("ALL")}
+          disabled={rosterCards.length <= 1}
+        >
+          <AlertsIcon size={15} />
+          <span>Ring All</span>
+        </button>
+        <button
+          type="button"
+          className={`crew-action-green${voiceTarget === "ALL" ? " active" : ""}`}
+          onClick={() => {
+            onSetVoiceTarget("ALL");
+            onShowBanner("VOICE: GROUP (ALL)", false, false);
+          }}
+        >
+          <MicLiveIcon size={15} />
+          <span>Voice: All</span>
+        </button>
+      </div>
+
       <div className="card" style={{ flex: 1, minHeight: 0 }}>
         <div className="row-between">
           <span className="mono" style={{ fontSize: "11px", fontWeight: 800, color: "var(--accent-2-text)" }}>
-            SQUAD • {rosterCards.length} ONLINE
+            CREW • {rosterCards.length} ONLINE
           </span>
-          <div className="row-wrap">
-            {rosterCards.length > 1 && (
-              <button
-                type="button"
-                className="mini-btn mono"
-                style={{ color: "var(--accent-text)" }}
-                onClick={() => onRingPeer("ALL")}
-              >
-                RING ALL
-              </button>
-            )}
-            <button
-              type="button"
-              className={voiceTarget === "ALL" ? "mini-btn mini-btn-active mono" : "mini-btn mono"}
-              onClick={() => {
-                onSetVoiceTarget("ALL");
-                onShowBanner("VOICE: GROUP (ALL)", false, false);
-              }}
-            >
-              VOICE: ALL
-            </button>
-          </div>
         </div>
 
         <div className="scroll-list">
@@ -255,36 +257,49 @@ export const SquadTab: React.FC<SquadTabProps> = ({
             const isMe = index === 0 && !item.canVoiceSelect;
             const isVoiceSelected = !isMe && voiceTarget === item.peerId;
             const mutedFlag = item.mutedByHost || item.selfMuted;
+            const ringColor = isMe
+              ? "#ff7e1b"
+              : mutedFlag
+              ? "#ef4444"
+              : item.connected
+              ? "#22c55e"
+              : "#3b82f6";
             return (
               <div key={item.peerId} className="roster-item">
                 <div className="row-between">
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
-                    <span
-                      style={{
-                        width: "8px",
-                        height: "8px",
-                        borderRadius: "999px",
-                        flexShrink: 0,
-                        background: item.connected ? "var(--accent-2)" : "var(--accent)"
-                      }}
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+                    <img
+                      src="./img/helmet-avatar.jpg"
+                      alt=""
+                      aria-hidden="true"
+                      className="crew-helmet-avatar"
+                      style={{ borderColor: ringColor }}
                     />
                     <span
                       className="mono"
                       style={{
-                        fontSize: "12px",
+                        fontSize: "13px",
                         fontWeight: 800,
                         overflow: "hidden",
                         textOverflow: "ellipsis",
                         whiteSpace: "nowrap",
-                        color: isMe ? "var(--accent-text)" : "var(--text-main)"
+                        color: isMe ? "#fb923c" : "var(--text-main)"
                       }}
                     >
                       {item.callsign}
                       {isMe ? " (YOU)" : ""}
                     </span>
                   </div>
-                  <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--text-dim)", flexShrink: 0 }}>
-                    {item.role} • {mutedFlag ? "MUTED" : "LIVE"}
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: "10px",
+                      fontWeight: 800,
+                      color: mutedFlag ? "#f87171" : "#4ade80",
+                      flexShrink: 0
+                    }}
+                  >
+                    {item.role} • {mutedFlag ? "✕ Muted" : "● Live"}
                   </span>
                 </div>
 

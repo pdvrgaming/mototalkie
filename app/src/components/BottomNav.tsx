@@ -1,6 +1,6 @@
 import React from "react";
 import type { AppTab, RoleName } from "../types/radio";
-import { AlertsIcon, ChatIcon, MicLiveIcon, SettingsIcon, SquadIcon } from "./Icons";
+import { AlertsIcon, ChatIcon, HelmetNavIcon, SettingsIcon, SquadIcon } from "./Icons";
 
 interface BottomNavProps {
   activeTab: AppTab;
@@ -24,52 +24,57 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     <nav className="bottom-nav" aria-label="App Navigation">
       <button
         type="button"
-        className={`nav-btn mono${activeTab === "RADIO" ? " active" : ""}`}
+        aria-current={activeTab === "RADIO" ? "page" : undefined}
+        className={`nav-btn${activeTab === "RADIO" ? " active" : ""}`}
         onClick={() => onSelectTab("RADIO")}
       >
-        <MicLiveIcon size={20} />
-        <span>RADIO</span>
+        <HelmetNavIcon size={20} />
+        <span>Ride</span>
       </button>
 
       <button
         type="button"
-        className={`nav-btn mono${activeTab === "SQUAD" ? " active" : ""}`}
+        aria-current={activeTab === "SQUAD" ? "page" : undefined}
+        className={`nav-btn${activeTab === "SQUAD" ? " active" : ""}`}
         disabled={!activeIntercom}
         onClick={() => onSelectTab("SQUAD")}
       >
         {activeIntercom && <span className="nav-badge">{statNodes}</span>}
-        <SquadIcon />
-        <span>SQUAD</span>
+        <SquadIcon size={20} />
+        <span>Crew</span>
       </button>
 
       <button
         type="button"
-        className={`nav-btn mono${activeTab === "CHAT" ? " active" : ""}`}
+        aria-current={activeTab === "CHAT" ? "page" : undefined}
+        className={`nav-btn${activeTab === "CHAT" ? " active" : ""}`}
         disabled={!activeIntercom}
         onClick={() => onSelectTab("CHAT")}
       >
         {unreadChats > 0 && <span className="nav-badge alert">{unreadChats}</span>}
-        <ChatIcon />
-        <span>CHAT</span>
+        <ChatIcon size={20} />
+        <span>Chat</span>
       </button>
 
       <button
         type="button"
-        className={`nav-btn mono${activeTab === "ALERTS" ? " active" : ""}`}
+        aria-current={activeTab === "ALERTS" ? "page" : undefined}
+        className={`nav-btn${activeTab === "ALERTS" ? " active" : ""}`}
         onClick={() => onSelectTab("ALERTS")}
       >
         {unreadAlerts > 0 && <span className="nav-badge alert">{unreadAlerts}</span>}
-        <AlertsIcon />
-        <span>ALERTS</span>
+        <AlertsIcon size={20} />
+        <span>Alerts</span>
       </button>
 
       <button
         type="button"
-        className={`nav-btn mono${activeTab === "SETUP" ? " active" : ""}`}
+        aria-current={activeTab === "SETUP" ? "page" : undefined}
+        className={`nav-btn${activeTab === "SETUP" ? " active" : ""}`}
         onClick={() => onSelectTab("SETUP")}
       >
-        <SettingsIcon />
-        <span>SETTINGS</span>
+        <SettingsIcon size={20} />
+        <span>Settings</span>
       </button>
     </nav>
   );

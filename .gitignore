@@ -2,3 +2,12 @@
 node_modules/
 .DS_Store
 Thumbs.db
+app/dist/
+app/src-tauri/target/
+app/android/build/
+app/android/app/build/
+app/android/.gradle/
+app/android/app/src/main/assets/public/
+*.mp4
+releases/
+ui design concept ideas/

@@ -1,9 +1,12 @@
 import React from "react";
-import type { DspPreset, DspScope, DspState, ThemeMode, ThemeName } from "../types/radio";
-import { ChevronIcon } from "./Icons";
+import type { DspPreset, DspScope, DspState } from "../types/radio";
+import { ALL_11_VOICE_KEYS, VOICE_PRESETS } from "../engine/dsp";
+import { ChevronIcon, VoiceCharacterIcon } from "./Icons";
 
 interface SettingsTabProps {
   visible: boolean;
+  callsign: string;
+  onChangeCallsign: (val: string) => void;
   audioInputs: Array<{ deviceId: string; label: string }>;
   audioOutputs: Array<{ deviceId: string; label: string }>;
   selectedMicId: string;
@@ -13,13 +16,11 @@ interface SettingsTabProps {
   onChangeSpeaker: (id: string) => void;
   onRefreshDevices: () => void;
   dsp: DspState;
+  selfMonitor: boolean;
+  onToggleSelfMonitor: () => void;
   activeDspBadge: string;
   onSelectDspScope: (scope: DspScope) => void;
-  onSelectDspPreset: (preset: Exclude<DspPreset, "CUSTOM">) => void;
-  onUpdateDsp: (updater: (prev: DspState) => DspState, rebuildTrack?: boolean) => void;
-  theme: ThemeName;
-  mode: ThemeMode;
-  onSelectTheme: (t: ThemeName) => void;
+  onSelectDspPreset: (preset: DspPreset) => void;
   lanInfo: { active: boolean; lanIp: string; wsPort: number };
   notifStatus: { localGranted: boolean; pushReady: boolean };
   backgroundLanGuard: boolean;
@@ -28,25 +29,10 @@ interface SettingsTabProps {
   onEnablePush: () => void;
 }
 
-const PRESET_BUTTONS: Array<{ key: Exclude<DspPreset, "CUSTOM">; label: string }> = [
-  { key: "BYPASS", label: "CLEAN" },
-  { key: "WALKIE", label: "WALKIE" },
-  { key: "TELEPHONY", label: "TELEPHONY" },
-  { key: "DEFENCE", label: "DEFENCE" },
-  { key: "VOICE_NC", label: "VOICE NC" },
-  { key: "WIND", label: "WIND NC" }
-];
-
-const SKINS: Array<{ key: ThemeName; title: string; sub: string; fullWidth?: boolean }> = [
-  { key: "tactical", title: "TACTICAL", sub: "RUGGED BEZEL" },
-  { key: "moto", title: "MOTO GP", sub: "CARBON & GAUGE" },
-  { key: "stealth", title: "STEALTH", sub: "GLASS & HALO" },
-  { key: "retro", title: "RETRO 80s", sub: "WALKIE BOX" },
-  { key: "mil-spec", title: "MIL-SPEC OPS", sub: "NVG PHOSPHOR NIGHT / DESERT COYOTE DAY", fullWidth: true }
-];
-
 export const SettingsTab: React.FC<SettingsTabProps> = ({
   visible,
+  callsign,
+  onChangeCallsign,
   audioInputs,
   audioOutputs,
   selectedMicId,
@@ -56,13 +42,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onChangeSpeaker,
   onRefreshDevices,
   dsp,
+  selfMonitor,
+  onToggleSelfMonitor,
   activeDspBadge,
   onSelectDspScope,
   onSelectDspPreset,
-  onUpdateDsp,
-  theme,
-  mode,
-  onSelectTheme,
   lanInfo,
   notifStatus,
   backgroundLanGuard,
@@ -74,6 +58,32 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   return (
     <section className="tab-pane">
+      {/* RIDER NAME PROFILE (Persisted across app restarts) */}
+      <div className="card" style={{ padding: "11px 12px", gap: "6px" }}>
+        <div className="row-between">
+          <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.08em" }}>
+            RIDER NAME (SAVED)
+          </span>
+          <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--accent-2-text)" }}>
+            AUTO-SAVED
+          </span>
+        </div>
+        <label htmlFor="settingsCallsignInput" className="visually-hidden">
+          Change Saved Rider Name
+        </label>
+        <input
+          id="settingsCallsignInput"
+          type="text"
+          maxLength={12}
+          value={callsign}
+          onChange={(e) => onChangeCallsign(e.target.value)}
+          placeholder="RIDER-01"
+          className="mono field-input"
+          style={{ textTransform: "uppercase" }}
+        />
+      </div>
+
+      {/* AUDIO DEVICES */}
       <details className="card setup-card">
         <summary className="setup-summary">
           <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.1em" }}>
@@ -136,10 +146,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </div>
       </details>
 
+      {/* VOICE EFFECTS: COLLAPSED BY DEFAULT SO SETTINGS OPENS CLEAN & OPTIMIZED */}
       <details className="card setup-card">
         <summary className="setup-summary">
           <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.1em" }}>
-            RADIO EFFECTS &amp; NOISE CANCEL
+            VOICE EFFECTS (11 VOICES)
           </span>
           <span className="row-wrap" style={{ gap: "6px" }}>
             <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--accent-text)" }}>
@@ -162,208 +173,46 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             ))}
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "6px" }}>
-            {PRESET_BUTTONS.map((p) => (
-              <button
-                key={p.key}
-                type="button"
-                className={dsp.preset === p.key ? "mini-btn mini-btn-amber mono" : "mini-btn mono"}
-                onClick={() => onSelectDspPreset(p.key)}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="dsp-slider-row">
-            <div className="row-between">
-              <label htmlFor="dspHpfRange" className="mono" style={{ fontSize: "10px", color: "var(--text-muted)" }}>
-                HIGH-PASS (WIND CUT)
-              </label>
-              <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--text-main)" }}>
-                {dsp.hpf} Hz
-              </span>
-            </div>
-            <input
-              id="dspHpfRange"
-              type="range"
-              min={80}
-              max={600}
-              step={10}
-              value={dsp.hpf}
-              className="dsp-range"
-              onChange={(e) => {
-                const val = Number(e.target.value) || 80;
-                onUpdateDsp((prev) => ({
-                  ...prev,
-                  preset: prev.preset === "BYPASS" ? "CUSTOM" : prev.preset,
-                  hpf: val
-                }));
-              }}
-            />
-          </div>
-
-          <div className="dsp-slider-row">
-            <div className="row-between">
-              <label htmlFor="dspLpfRange" className="mono" style={{ fontSize: "10px", color: "var(--text-muted)" }}>
-                LOW-PASS (HISS CUT)
-              </label>
-              <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--text-main)" }}>
-                {dsp.lpf} Hz
-              </span>
-            </div>
-            <input
-              id="dspLpfRange"
-              type="range"
-              min={1800}
-              max={8000}
-              step={100}
-              value={dsp.lpf}
-              className="dsp-range"
-              onChange={(e) => {
-                const val = Number(e.target.value) || 8000;
-                onUpdateDsp((prev) => ({
-                  ...prev,
-                  preset: prev.preset === "BYPASS" ? "CUSTOM" : prev.preset,
-                  lpf: val
-                }));
-              }}
-            />
-          </div>
-
-          <div className="dsp-slider-row">
-            <div className="row-between">
-              <label htmlFor="dspNoiseRange" className="mono" style={{ fontSize: "10px", color: "var(--text-muted)" }}>
-                RADIO STATIC NOISE
-              </label>
-              <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--text-main)" }}>
-                {dsp.noise > 0 ? `${dsp.noise}%` : "OFF"}
-              </span>
-            </div>
-            <input
-              id="dspNoiseRange"
-              type="range"
-              min={0}
-              max={40}
-              step={1}
-              value={dsp.noise}
-              className="dsp-range"
-              onChange={(e) => {
-                const val = Number(e.target.value) || 0;
-                onUpdateDsp((prev) => ({
-                  ...prev,
-                  preset: prev.preset === "BYPASS" ? "CUSTOM" : prev.preset,
-                  noise: val
-                }));
-              }}
-            />
-          </div>
-
-          <div className="dsp-slider-row">
-            <div className="row-between">
-              <label htmlFor="dspGateRange" className="mono" style={{ fontSize: "10px", color: "var(--text-muted)" }}>
-                NOISE GATE (NC FLOOR)
-              </label>
-              <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--text-main)" }}>
-                {dsp.gate > 0 ? `${dsp.gate}%` : "OFF"}
-              </span>
-            </div>
-            <input
-              id="dspGateRange"
-              type="range"
-              min={0}
-              max={35}
-              step={1}
-              value={dsp.gate}
-              className="dsp-range"
-              onChange={(e) => {
-                const val = Number(e.target.value) || 0;
-                onUpdateDsp((prev) => ({
-                  ...prev,
-                  preset: prev.preset === "BYPASS" ? "CUSTOM" : prev.preset,
-                  gate: val
-                }));
-              }}
-            />
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px", paddingTop: "2px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" }}>
             <button
               type="button"
-              aria-pressed={dsp.voiceNc}
-              className={dsp.voiceNc ? "mini-btn mini-btn-active mono" : "mini-btn mono"}
-              style={{ padding: "8px 4px", fontSize: "9px" }}
-              onClick={() => onUpdateDsp((prev) => ({ ...prev, voiceNc: !prev.voiceNc }))}
+              className={dsp.preset === "BYPASS" ? "mini-btn mini-btn-active mono" : "mini-btn mono"}
+              style={{ padding: "8px 6px" }}
+              onClick={() => onSelectDspPreset("BYPASS")}
             >
-              VOICE NC: {dsp.voiceNc ? "ON" : "OFF"}
+              CLEAN (NORMAL)
             </button>
             <button
               type="button"
-              aria-pressed={dsp.echoGuard}
-              className={dsp.echoGuard ? "mini-btn mini-btn-active mono" : "mini-btn mono"}
-              style={{ padding: "8px 4px", fontSize: "9px" }}
-              onClick={() => onUpdateDsp((prev) => ({ ...prev, echoGuard: !prev.echoGuard }))}
+              className={selfMonitor ? "mini-btn mini-btn-amber mono" : "mini-btn mono"}
+              style={{ padding: "8px 6px" }}
+              onClick={onToggleSelfMonitor}
             >
-              ECHO GUARD: {dsp.echoGuard ? "ON" : "OFF"}
+              {selfMonitor ? "STOP VOICE TEST" : "HEAR MY VOICE"}
             </button>
-            <button
-              type="button"
-              aria-pressed={dsp.comp}
-              className={dsp.comp ? "mini-btn mini-btn-active mono" : "mini-btn mono"}
-              style={{ padding: "8px 4px", fontSize: "9px" }}
-              onClick={() =>
-                onUpdateDsp((prev) => ({
-                  ...prev,
-                  preset: prev.preset === "BYPASS" && !prev.comp ? "CUSTOM" : prev.preset,
-                  comp: !prev.comp
-                }))
-              }
-            >
-              COMP: {dsp.comp ? "ON" : "OFF"}
-            </button>
-            <button
-              type="button"
-              aria-pressed={dsp.squelchTail}
-              className={dsp.squelchTail ? "mini-btn mini-btn-amber mono" : "mini-btn mono"}
-              style={{ padding: "8px 4px", fontSize: "9px" }}
-              onClick={() => onUpdateDsp((prev) => ({ ...prev, squelchTail: !prev.squelchTail }))}
-            >
-              SQUELCH: {dsp.squelchTail ? "ON" : "OFF"}
-            </button>
+          </div>
+
+          <div className="settings-voices-grid">
+            {ALL_11_VOICE_KEYS.map((key) => {
+              const active = dsp.preset === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={active}
+                  className={`settings-voice-btn${active ? " active" : ""}`}
+                  onClick={() => onSelectDspPreset(active ? "BYPASS" : key)}
+                >
+                  <VoiceCharacterIcon preset={key} size={18} />
+                  <span>{VOICE_PRESETS[key].label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </details>
 
-      <details className="card setup-card">
-        <summary className="setup-summary">
-          <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.1em" }}>
-            THEMES (DAY &amp; NIGHT)
-          </span>
-          <span className="row-wrap" style={{ gap: "6px" }}>
-            <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--accent-text)" }}>
-              {theme.toUpperCase()} • {mode === "light" ? "DAY" : "NIGHT"}
-            </span>
-            <ChevronIcon />
-          </span>
-        </summary>
-        <div className="setup-body">
-          <div className="skins-grid">
-            {SKINS.map((skin) => (
-              <button
-                key={skin.key}
-                type="button"
-                className={`skin-card mono${theme === skin.key ? " active" : ""}`}
-                style={skin.fullWidth ? { gridColumn: "1 / -1" } : undefined}
-                onClick={() => onSelectTheme(skin.key)}
-              >
-                <span>{skin.title}</span>
-                <span style={{ fontSize: "9px", color: "var(--text-dim)" }}>{skin.sub}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </details>
-
+      {/* OFFLINE LAN & BACKGROUND ALERTS */}
       <details className="card setup-card">
         <summary className="setup-summary">
           <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.1em" }}>
