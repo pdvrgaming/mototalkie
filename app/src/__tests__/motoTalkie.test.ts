@@ -22,6 +22,11 @@ import {
   createNativeLanBridge,
   detectPlatform
 } from "../native/platformBridge";
+import {
+  decodePcm16Base64,
+  electNextHostPeer,
+  encodePcm16Base64
+} from "../engine/wsVoiceRelay";
 import type { DspState, SignalEnvelope } from "../types/radio";
 
 describe("DSP Engine", () => {
@@ -132,5 +137,34 @@ describe("Cross-Platform LAN Bridge & Constants", () => {
     expect(started.wsPort).toBe(8080);
     await bridge.stop();
     expect(packets).toEqual([]);
+  });
+});
+
+describe("Zero-Internet WS Voice Relay & Host Election", () => {
+  it("downsamples 48kHz float audio to 16kHz Int16 base64 and decodes cleanly", () => {
+    const src = new Float32Array(480);
+    for (let i = 0; i < src.length; i++) {
+      src[i] = Math.sin((2 * Math.PI * 440 * i) / 48000) * 0.6;
+    }
+    const b64 = encodePcm16Base64(src, 48000, 16000);
+    expect(b64.length).toBeGreaterThan(100);
+    const out = decodePcm16Base64(b64);
+    expect(out.length).toBe(160);
+    const peak = Math.max(...Array.from(out).map(Math.abs));
+    expect(peak).toBeGreaterThan(0.5);
+    expect(peak).toBeLessThan(0.7);
+  });
+
+  it("elects the earliest joined active peer as next host when host drops", () => {
+    const next = electNextHostPeer(
+      [
+        { peerId: "host-1", role: "HOST", joinedAt: 100 },
+        { peerId: "unit-b", role: "UNIT", joinedAt: 500 },
+        { peerId: "unit-a", role: "UNIT", joinedAt: 250 }
+      ],
+      "host-1"
+    );
+    expect(next?.peerId).toBe("unit-a");
+    expect(electNextHostPeer([{ peerId: "host-1", role: "HOST", joinedAt: 100 }], "host-1")).toBeNull();
   });
 });

@@ -13,6 +13,8 @@ interface OverlaysProps {
     message: string;
     confirmLabel: string;
     onConfirm: () => void;
+    secondaryLabel?: string;
+    onSecondary?: () => void;
   } | null;
   onCancelConfirm: () => void;
   banner: { message: string; isError: boolean } | null;
@@ -39,7 +41,7 @@ export const Overlays: React.FC<OverlaysProps> = ({
           title="Tap to dismiss warning"
           onClick={onDismissWarn}
         >
-          <WarnTriangleIcon />
+          <WarnTriangleIcon size={84} color="#fef08a" />
           <div className="mono" style={{ fontSize: "20px", fontWeight: 800, letterSpacing: "0.14em", color: "#ffffff" }}>
             WARNING FROM HOST
           </div>
@@ -93,23 +95,48 @@ export const Overlays: React.FC<OverlaysProps> = ({
               {confirmModal.title}
             </div>
             <p className="mono modal-body">{confirmModal.message}</p>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-              <button
-                type="button"
-                className="tactile-btn btn-sec mono"
-                style={{ fontSize: "11px", minHeight: "40px" }}
-                onClick={onCancelConfirm}
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: confirmModal.secondaryLabel ? "1fr" : "1fr 1fr",
+                gap: "8px"
+              }}
+            >
+              {confirmModal.secondaryLabel && confirmModal.onSecondary && (
+                <button
+                  type="button"
+                  className="tactile-btn btn-emerald mono"
+                  style={{ fontSize: "11px", minHeight: "40px" }}
+                  onClick={confirmModal.onSecondary}
+                >
+                  {confirmModal.secondaryLabel}
+                </button>
+              )}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "8px",
+                  gridColumn: confirmModal.secondaryLabel ? "1 / -1" : "1 / -1"
+                }}
               >
-                STAY
-              </button>
-              <button
-                type="button"
-                className="tactile-btn mono"
-                style={{ background: "#dc2626", color: "#ffffff", fontSize: "11px", minHeight: "40px" }}
-                onClick={confirmModal.onConfirm}
-              >
-                {confirmModal.confirmLabel}
-              </button>
+                <button
+                  type="button"
+                  className="tactile-btn btn-sec mono"
+                  style={{ fontSize: "11px", minHeight: "40px" }}
+                  onClick={onCancelConfirm}
+                >
+                  STAY
+                </button>
+                <button
+                  type="button"
+                  className="tactile-btn mono"
+                  style={{ background: "#dc2626", color: "#ffffff", fontSize: "11px", minHeight: "40px" }}
+                  onClick={confirmModal.onConfirm}
+                >
+                  {confirmModal.confirmLabel}
+                </button>
+              </div>
             </div>
           </div>
         </div>

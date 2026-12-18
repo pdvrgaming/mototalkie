@@ -146,6 +146,9 @@ public class LanRadioService extends Service {
             startUdpListener();
             startWsRelayServer();
         }
+        if ("SCAN".equals(mode) || "CLIENT".equals(mode)) {
+            startSubnetProbe();
+        }
         return START_STICKY;
     }
 
@@ -248,9 +251,12 @@ public class LanRadioService extends Service {
 
     public void sendLanBroadcast(String json) {
         executor.execute(() -> {
-            byte[] data = json.getBytes(StandardCharsets.UTF_8);
             // Send to connected WS clients too
             broadcastWsText(json, null);
+            if (json.contains("\"type\":\"WS_VOICE\"")) {
+                return;
+            }
+            byte[] data = json.getBytes(StandardCharsets.UTF_8);
 
             Set<InetAddress> targets = new HashSet<>();
             try { targets.add(InetAddress.getByName("255.255.255.255")); } catch (Exception ignored) {}
@@ -514,6 +520,37 @@ public class LanRadioService extends Service {
 
         NotificationChannel chat = new NotificationChannel(CHANNEL_CHAT, "Moto Talkie Messages", NotificationManager.IMPORTANCE_DEFAULT);
         nm.createNotificationChannel(chat);
+    }
+
+    private long lastProbeAtMs = 0L;
+
+    private void startSubnetProbe() {
+        long now = System.currentTimeMillis();
+        if (now - lastProbeAtMs < 4000L) return;
+        lastProbeAtMs = now;
+        executor.execute(() -> {
+            try {
+                String myIp = getLocalIpv4Address();
+                if (myIp == null || myIp.isEmpty() || !myIp.contains(".")) return;
+                String prefix = myIp.substring(0, myIp.lastIndexOf('.') + 1);
+                java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(16);
+                for (int i = 1; i <= 254; i++) {
+                    final String targetIp = prefix + i;
+                    if (targetIp.equals(myIp)) continue;
+                    pool.execute(() -> {
+                        if (!running) return;
+                        for (int port : new int[]{45822, wsPort}) {
+                            try (Socket s = new Socket()) {
+                                s.connect(new InetSocketAddress(targetIp, port), 220);
+                                dispatchIncomingPacket("{\"type\":\"PROBE_HOST_FOUND\",\"lanIp\":\"" + targetIp + "\",\"wsPort\":" + port + "}", false);
+                            } catch (Exception ignored) {}
+                        }
+                    });
+                }
+                pool.shutdown();
+                pool.awaitTermination(5, TimeUnit.SECONDS);
+            } catch (Exception ignored) {}
+        });
     }
 
     public static String getLocalIpv4Address() {

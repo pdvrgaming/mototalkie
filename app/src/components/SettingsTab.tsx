@@ -1,7 +1,7 @@
 import React from "react";
-import type { DspPreset, DspScope, DspState } from "../types/radio";
+import type { DspPreset, DspScope, DspState, RideSessionLog, SavedRecording } from "../types/radio";
 import { ALL_11_VOICE_KEYS, VOICE_PRESETS } from "../engine/dsp";
-import { ChevronIcon, VoiceCharacterIcon } from "./Icons";
+import { ChevronIcon, DownloadIcon, RecordDotIcon, VoiceCharacterIcon } from "./Icons";
 
 interface SettingsTabProps {
   visible: boolean;
@@ -27,6 +27,17 @@ interface SettingsTabProps {
   onToggleBackgroundLan: (next: boolean) => void;
   onTestNotification: () => void;
   onEnablePush: () => void;
+  inActiveRide: boolean;
+  sessionRecordingEnabled: boolean;
+  onToggleSessionRecordingPref: (next: boolean) => void;
+  isRecording: boolean;
+  recordingSeconds: number;
+  onToggleRecording: () => void;
+  savedRecordings: SavedRecording[];
+  onDeleteRecording: (id: string) => void;
+  sessionLogs: RideSessionLog[];
+  onExportLogsJson: () => void;
+  onClearLogs: () => void;
 }
 
 export const SettingsTab: React.FC<SettingsTabProps> = ({
@@ -52,7 +63,18 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   backgroundLanGuard,
   onToggleBackgroundLan,
   onTestNotification,
-  onEnablePush
+  onEnablePush,
+  inActiveRide,
+  sessionRecordingEnabled,
+  onToggleSessionRecordingPref,
+  isRecording,
+  recordingSeconds,
+  onToggleRecording,
+  savedRecordings,
+  onDeleteRecording,
+  sessionLogs,
+  onExportLogsJson,
+  onClearLogs
 }) => {
   if (!visible) return null;
 
@@ -253,6 +275,145 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               ENABLE ONLINE PUSH (FCM/APNS)
             </button>
           </div>
+        </div>
+      </details>
+
+      {/* SESSION AUDIO RECORDING */}
+      <details className="card setup-card">
+        <summary className="setup-summary">
+          <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.1em" }}>
+            SESSION RECORDING
+          </span>
+          <span className="row-wrap" style={{ gap: "6px" }}>
+            <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: isRecording ? "#f87171" : "var(--accent-text)" }}>
+              {isRecording ? `REC ${recordingSeconds}s` : sessionRecordingEnabled ? "AUTO ON" : `${savedRecordings.length} SAVED`}
+            </span>
+            <ChevronIcon />
+          </span>
+        </summary>
+        <div className="setup-body">
+          <div style={{ display: "grid", gridTemplateColumns: inActiveRide ? "1fr 1fr" : "1fr", gap: "6px" }}>
+            <button
+              type="button"
+              className={sessionRecordingEnabled ? "mini-btn mini-btn-active mono" : "mini-btn mono"}
+              onClick={() => onToggleSessionRecordingPref(!sessionRecordingEnabled)}
+            >
+              AUTO RECORD SESSION: {sessionRecordingEnabled ? "ON" : "OFF"}
+            </button>
+            {inActiveRide && (
+              <button
+                type="button"
+                className={isRecording ? "mini-btn mini-btn-amber mono" : "mini-btn mono"}
+                onClick={onToggleRecording}
+              >
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                  <RecordDotIcon size={10} />
+                  {isRecording ? `STOP REC (${recordingSeconds}s)` : "START REC NOW"}
+                </span>
+              </button>
+            )}
+          </div>
+          {savedRecordings.length === 0 ? (
+            <div className="mono" style={{ fontSize: "10px", color: "var(--text-dim)", textAlign: "center", padding: "6px" }}>
+              NO RECORDINGS YET — TAP REC ON RIDE MIC OR ENABLE AUTO RECORD
+            </div>
+          ) : (
+            <div className="session-list-box">
+              {savedRecordings.map((rec) => (
+                <div key={rec.id} className="session-rec-card">
+                  <div className="row-between">
+                    <span className="mono" style={{ fontSize: "10.5px", fontWeight: 800, color: "var(--accent-text)" }}>
+                      CH {rec.rideCode} • {rec.durationSec}s
+                    </span>
+                    <div className="row-wrap" style={{ gap: "4px" }}>
+                      <a
+                        href={rec.url}
+                        download={`mototalkie-ch${rec.rideCode}-${rec.durationSec}s.webm`}
+                        className="mini-btn mono"
+                        style={{ display: "inline-flex", alignItems: "center", gap: "4px", textDecoration: "none", color: "var(--accent-2-text)" }}
+                      >
+                        <DownloadIcon size={12} /> SAVE
+                      </a>
+                      <button
+                        type="button"
+                        className="mini-btn mono"
+                        style={{ color: "#f87171" }}
+                        onClick={() => onDeleteRecording(rec.id)}
+                      >
+                        DEL
+                      </button>
+                    </div>
+                  </div>
+                  <audio controls src={rec.url} style={{ width: "100%", height: "30px" }} />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </details>
+
+      {/* SESSION LOGS & JSON EXPORT */}
+      <details className="card setup-card">
+        <summary className="setup-summary">
+          <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--text-muted)", letterSpacing: "0.1em" }}>
+            SESSION LOGS HISTORY
+          </span>
+          <span className="row-wrap" style={{ gap: "6px" }}>
+            <span className="mono" style={{ fontSize: "10px", fontWeight: 800, color: "var(--accent-2-text)" }}>
+              {sessionLogs.length} LOGS
+            </span>
+            <ChevronIcon />
+          </span>
+        </summary>
+        <div className="setup-body">
+          <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "6px" }}>
+            <button
+              type="button"
+              className="mini-btn mini-btn-active mono"
+              style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
+              onClick={onExportLogsJson}
+              disabled={sessionLogs.length === 0}
+            >
+              <DownloadIcon size={13} /> EXPORT JSON
+            </button>
+            <button
+              type="button"
+              className="mini-btn mono"
+              style={{ color: "#f87171" }}
+              onClick={onClearLogs}
+              disabled={sessionLogs.length === 0}
+            >
+              CLEAR
+            </button>
+          </div>
+          {sessionLogs.length === 0 ? (
+            <div className="mono" style={{ fontSize: "10px", color: "var(--text-dim)", textAlign: "center", padding: "6px" }}>
+              NO RIDE LOGS SAVED YET
+            </div>
+          ) : (
+            <div className="session-list-box">
+              {sessionLogs.slice(0, 8).map((log) => (
+                <div key={log.sessionId} className="session-log-item mono">
+                  <div className="row-between">
+                    <strong style={{ color: "var(--accent-text)", fontSize: "11px" }}>
+                      CH {log.rideCode} • {log.role}
+                    </strong>
+                    <span style={{ fontSize: "9.5px", color: "var(--accent-2-text)" }}>
+                      {log.durationSec}s • {log.events.length} ev
+                    </span>
+                  </div>
+                  <div style={{ fontSize: "9.5px", color: "var(--text-muted)" }}>
+                    {new Date(log.startedAt).toLocaleString()} • Host: {log.hostCallsign}
+                  </div>
+                  {log.peersJoined.length > 0 && (
+                    <div style={{ fontSize: "9.5px", color: "var(--text-dim)" }}>
+                      Riders: {log.peersJoined.join(", ")}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </details>
     </section>

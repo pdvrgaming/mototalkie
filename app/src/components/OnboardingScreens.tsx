@@ -37,9 +37,18 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
           <br />
           <span>Talk Together.</span>
         </h2>
-        <button type="button" className="cta-orange-pill" onClick={onGetStarted}>
-          Get Started &nbsp;→
-        </button>
+        {isReturningSplash ? (
+          <div className="splash-loader-wrap" role="progressbar" aria-label="Loading Moto Talkie">
+            <div className="splash-loader-track">
+              <div className="splash-loader-fill" />
+            </div>
+            <span className="splash-loader-text mono">SYNCING INTERCOM...</span>
+          </div>
+        ) : (
+          <button type="button" className="cta-orange-pill" onClick={onGetStarted}>
+            Get Started &nbsp;→
+          </button>
+        )}
       </div>
     </section>
   );

@@ -10,6 +10,7 @@ import { SettingsTab } from "./components/SettingsTab";
 import { BottomNav } from "./components/BottomNav";
 import { Overlays } from "./components/Overlays";
 import { RiderNameScreen, WelcomeScreen } from "./components/OnboardingScreens";
+import { ThemedSelect } from "./components/ThemedSelect";
 
 type OnboardStep = "WELCOME" | "RETURNING_SPLASH" | "RIDER_NAME" | "DONE";
 
@@ -207,30 +208,25 @@ export const App: React.FC = () => {
 
           {showActiveLcd && eng.activeTab === "RADIO" && (
             <div className="quick-voice-bar">
-              <label htmlFor="voiceTargetSelect" className="voice-bar-label">
-                VOICE TX
-              </label>
-              <select
+              <span className="voice-bar-label">VOICE TX</span>
+              <ThemedSelect
                 id="voiceTargetSelect"
-                className="field-select voice-select"
+                ariaLabel="Voice TX Target"
                 value={eng.voiceTarget}
-                onChange={(e) => {
-                  const next = e.target.value || "ALL";
-                  eng.setVoiceTarget(next);
-                  const found = eng.rosterCards.find((r) => r.peerId === next);
-                  const lbl = next === "ALL" ? "ALL (GROUP)" : `@${found?.callsign || "RIDER"}`;
+                options={[
+                  { value: "ALL", label: "ALL (GROUP)" },
+                  ...eng.rosterCards
+                    .filter((r) => r.canVoiceSelect)
+                    .map((r) => ({ value: r.peerId, label: `@${r.callsign}` }))
+                ]}
+                onChange={(next) => {
+                  const val = next || "ALL";
+                  eng.setVoiceTarget(val);
+                  const found = eng.rosterCards.find((r) => r.peerId === val);
+                  const lbl = val === "ALL" ? "ALL (GROUP)" : `@${found?.callsign || "RIDER"}`;
                   eng.showBanner(`VOICE → ${lbl}`, false, false);
                 }}
-              >
-                <option value="ALL">ALL (GROUP)</option>
-                {eng.rosterCards
-                  .filter((r) => r.canVoiceSelect)
-                  .map((r) => (
-                    <option key={r.peerId} value={r.peerId}>
-                      @{r.callsign}
-                    </option>
-                  ))}
-              </select>
+              />
             </div>
           )}
 
@@ -279,6 +275,9 @@ export const App: React.FC = () => {
                 eng.setAppTab("SQUAD");
                 eng.setQrOpen(true);
               }}
+              isRecording={eng.isRecording}
+              recordingSeconds={eng.recordingSeconds}
+              onToggleRecording={eng.toggleRecording}
               onRequestDisconnect={eng.requestDisconnectWithConfirm}
               onShowBanner={eng.showBanner}
               onCopyText={copyStringSafely}
@@ -300,6 +299,8 @@ export const App: React.FC = () => {
               onToggleMutePeer={eng.hostToggleMutePeer}
               onWarnPeer={eng.hostWarnPeer}
               onKickPeer={eng.hostKickPeer}
+              onTransferHost={eng.transferHostTo}
+              onRequestHost={eng.requestHostRole}
               hostLocalAnswerToken={eng.hostLocalAnswerToken}
               onProcessHostOffer={eng.processHostOfflineOffer}
               onCopyText={copyStringSafely}
@@ -346,6 +347,17 @@ export const App: React.FC = () => {
               onToggleBackgroundLan={eng.setBackgroundLanGuard}
               onTestNotification={eng.testOfflineNotification}
               onEnablePush={eng.enablePushOptIn}
+              inActiveRide={eng.role !== "NONE"}
+              sessionRecordingEnabled={eng.sessionRecordingEnabled}
+              onToggleSessionRecordingPref={eng.setSessionRecordingEnabled}
+              isRecording={eng.isRecording}
+              recordingSeconds={eng.recordingSeconds}
+              onToggleRecording={eng.toggleRecording}
+              savedRecordings={eng.savedRecordings}
+              onDeleteRecording={eng.deleteRecording}
+              sessionLogs={eng.sessionLogs}
+              onExportLogsJson={eng.exportSessionLogsJson}
+              onClearLogs={eng.clearSessionLogs}
             />
           </div>
 

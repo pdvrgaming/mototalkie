@@ -10,13 +10,21 @@ import type {
   DspState,
   IncomingCallRing,
   PeerCardView,
+  RideSessionLog,
   RoleName,
   RosterItem,
+  SavedRecording,
   ScreenName,
   SignalEnvelope,
   ThemeMode,
   TxMode
 } from "../types/radio";
+import {
+  decodePcm16Base64,
+  electNextHostPeer,
+  encodePcm16Base64,
+  WS_VOICE_SAMPLE_RATE
+} from "./wsVoiceRelay";
 import {
   applyDspParamsToGraph,
   createRadioDspGraph,
@@ -84,6 +92,9 @@ interface PeerSession {
   mutedByHost: boolean;
   selfMuted: boolean;
   connected: boolean;
+  joinedAt: number;
+  connectedAt: number | null;
+  wsVoiceFallback: boolean;
   isManualOffline: boolean;
   rawRxAudioEl: HTMLAudioElement;
   rawRxStream: MediaStream | null;
@@ -93,6 +104,26 @@ interface PeerSession {
   audioEl: HTMLAudioElement;
   iceRestartTimer: ReturnType<typeof setTimeout> | null;
   lastSeen: number;
+}
+
+const SESSION_LOGS_KEY = "mototalkie_session_logs_v1";
+const RECORDING_PREF_KEY = "mototalkie_rec_pref_v1";
+
+function loadSessionLogs(): RideSessionLog[] {
+  try {
+    const raw = localStorage.getItem(SESSION_LOGS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSessionLogs(logs: RideSessionLog[]) {
+  try {
+    localStorage.setItem(SESSION_LOGS_KEY, JSON.stringify(logs.slice(0, 30)));
+  } catch {}
 }
 
 const RTC_CONFIG_LOCAL_AND_STUN: RTCConfiguration = {
@@ -268,12 +299,26 @@ export function useMotoTalkieEngine() {
   });
   const [backgroundLanGuard, setBackgroundLanGuard] = useState<boolean>(false);
   const [channelScope, setChannelScope] = useState<ChannelScope>("public");
+  const [wsVoiceActive, setWsVoiceActive] = useState<boolean>(false);
+  const [sessionRecordingEnabled, setSessionRecordingEnabledState] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(RECORDING_PREF_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [isRecording, setIsRecording] = useState<boolean>(false);
+  const [recordingSeconds, setRecordingSeconds] = useState<number>(0);
+  const [savedRecordings, setSavedRecordings] = useState<SavedRecording[]>([]);
+  const [sessionLogs, setSessionLogs] = useState<RideSessionLog[]>(() => loadSessionLogs());
 
   const [confirmModal, setConfirmModal] = useState<{
     title: string;
     message: string;
     confirmLabel: string;
     onConfirm: () => void;
+    secondaryLabel?: string;
+    onSecondary?: () => void;
   } | null>(null);
 
   // Mutable engine refs for real-time audio/WebRTC callbacks
@@ -333,6 +378,22 @@ export function useMotoTalkieEngine() {
   const keepaliveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clientReconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hostLastHeartbeatRef = useRef<number>(Date.now());
+  const preferLanOnlyIceRef = useRef<boolean>(false);
+  const wsVoiceProcRef = useRef<ScriptProcessorNode | null>(null);
+  const wsVoiceMuteGainRef = useRef<GainNode | null>(null);
+  const wsVoiceSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const wsVoiceStreamRef = useRef<MediaStream | null>(null);
+  const wsPlayHeadRef = useRef<Map<string, number>>(new Map());
+  const mixDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
+  const mixMicSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const mixMicStreamRef = useRef<MediaStream | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordChunksRef = useRef<BlobPart[]>([]);
+  const recordingStartedAtRef = useRef<number>(0);
+  const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const sessionRecPrefRef = useRef<boolean>(sessionRecordingEnabled);
+  const activeSessionLogRef = useRef<RideSessionLog | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const warnOverlayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ringToneTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -496,10 +557,12 @@ export function useMotoTalkieEngine() {
             peerId: item.peerId,
             callsign: item.callsign,
             role: item.role,
-            connected: isMe || Boolean(p && p.connected),
+            connected: isMe || Boolean(p && (p.connected || p.wsVoiceFallback)),
             mutedByHost: Boolean(p ? p.mutedByHost : item.mutedByHost),
             selfMuted: isMe ? !isLocallyTransmitting() : Boolean(p ? p.selfMuted : item.muted),
-            canVoiceSelect: Boolean(!isMe && p)
+            canVoiceSelect: Boolean(!isMe && p),
+            joinedAt: item.joinedAt,
+            connectedAt: isMe ? activeSessionLogRef.current ? Date.parse(activeSessionLogRef.current.startedAt) : null : (p?.connectedAt ?? item.connectedAt ?? null)
           };
         })
       );
@@ -514,7 +577,9 @@ export function useMotoTalkieEngine() {
         connected: true,
         mutedByHost: false,
         selfMuted: !isLocallyTransmitting(),
-        canVoiceSelect: false
+        canVoiceSelect: false,
+        joinedAt: activeSessionLogRef.current ? Date.parse(activeSessionLogRef.current.startedAt) : undefined,
+        connectedAt: activeSessionLogRef.current ? Date.parse(activeSessionLogRef.current.startedAt) : null
       }
     ];
     peers.forEach((p) => {
@@ -522,10 +587,12 @@ export function useMotoTalkieEngine() {
         peerId: p.peerId,
         callsign: p.callsign,
         role: p.role,
-        connected: p.connected,
+        connected: p.connected || p.wsVoiceFallback,
         mutedByHost: p.mutedByHost,
         selfMuted: p.selfMuted,
-        canVoiceSelect: true
+        canVoiceSelect: true,
+        joinedAt: p.joinedAt,
+        connectedAt: p.connectedAt
       });
     });
     setStatNodes(1 + peers.size);
@@ -569,16 +636,11 @@ export function useMotoTalkieEngine() {
           lanWsRef.current.send(raw);
         } catch {}
       }
-      if (directHostWsRef.current && directHostWsRef.current.readyState === WebSocket.OPEN) {
-        try {
-          directHostWsRef.current.send(raw);
-        } catch {}
-      }
-      if (altDirectWsRef.current && altDirectWsRef.current.readyState === WebSocket.OPEN) {
-        try {
-          altDirectWsRef.current.send(raw);
-        } catch {}
-      }
+      wsPoolRef.current.forEach((ws) => {
+        if (ws.readyState === WebSocket.OPEN) {
+          try { ws.send(raw); } catch {}
+        }
+      });
 
       // Send via native UDP/LAN broadcast (Android/iOS/Windows zero-internet Wi-Fi/Hotspot)
       lanBridgeRef.current?.send(envelope).catch(() => {});
@@ -613,6 +675,311 @@ export function useMotoTalkieEngine() {
     [getCleanCallsign]
   );
 
+  const appendSessionEvent = useCallback((type: string, detail: string) => {
+    const log = activeSessionLogRef.current;
+    if (!log) return;
+    log.events.push({
+      time: new Date().toISOString(),
+      type,
+      detail
+    });
+    if (log.events.length > 40) {
+      log.events = log.events.slice(-40);
+    }
+    setSessionLogs((prev) => {
+      const next = [ { ...log, events: [...log.events], peersJoined: [...log.peersJoined] }, ...prev.filter((x) => x.sessionId !== log.sessionId) ].slice(0, 30);
+      saveSessionLogs(next);
+      return next;
+    });
+  }, []);
+
+  const startNewSessionLog = useCallback(
+    (rideCode: string, roleName: "HOST" | "CLIENT", hostName: string) => {
+      const entry: RideSessionLog = {
+        sessionId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        rideCode,
+        startedAt: new Date().toISOString(),
+        endedAt: null,
+        durationSec: 0,
+        hostCallsign: hostName,
+        role: roleName,
+        peersJoined: [],
+        recordingCount: 0,
+        events: [{ time: new Date().toISOString(), type: "SESSION_START", detail: `${roleName} on CH ${rideCode}` }]
+      };
+      activeSessionLogRef.current = entry;
+      setSessionLogs((prev) => {
+        const next = [entry, ...prev].slice(0, 30);
+        saveSessionLogs(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const finalizeSessionLog = useCallback((reason: string) => {
+    const log = activeSessionLogRef.current;
+    if (!log) return;
+    const endedMs = Date.now();
+    const startMs = Date.parse(log.startedAt) || endedMs;
+    log.endedAt = new Date(endedMs).toISOString();
+    log.durationSec = Math.max(0, Math.round((endedMs - startMs) / 1000));
+    log.events.push({ time: log.endedAt, type: "SESSION_END", detail: reason });
+    const snapshot = { ...log, events: [...log.events], peersJoined: [...log.peersJoined] };
+    activeSessionLogRef.current = null;
+    setSessionLogs((prev) => {
+      const next = [snapshot, ...prev.filter((x) => x.sessionId !== snapshot.sessionId)].slice(0, 30);
+      saveSessionLogs(next);
+      return next;
+    });
+  }, []);
+
+  const ensureMixBus = useCallback(() => {
+    const ctx = ensureAudioContextUnlocked();
+    if (!ctx || typeof ctx.createMediaStreamDestination !== "function") return null;
+    if (!mixDestRef.current || mixDestRef.current.context !== ctx) {
+      mixDestRef.current = ctx.createMediaStreamDestination();
+    }
+    const txStream = localStreamRef.current || rawMicStreamRef.current;
+    if (txStream && mixMicStreamRef.current !== txStream) {
+      if (mixMicSourceRef.current) {
+        try { mixMicSourceRef.current.disconnect(); } catch {}
+      }
+      try {
+        const src = ctx.createMediaStreamSource(txStream);
+        src.connect(mixDestRef.current);
+        mixMicSourceRef.current = src;
+        mixMicStreamRef.current = txStream;
+      } catch {}
+    }
+    return mixDestRef.current;
+  }, [ensureAudioContextUnlocked]);
+
+  const stopSessionRecording = useCallback(() => {
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== "inactive") {
+      try { rec.stop(); } catch {}
+    }
+    mediaRecorderRef.current = null;
+    setIsRecording(false);
+    setRecordingSeconds(0);
+  }, []);
+
+  const startSessionRecording = useCallback(() => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") return;
+    if (typeof MediaRecorder === "undefined") {
+      showBanner("RECORDING UNSUPPORTED ON BROWSER", true);
+      return;
+    }
+    const dest = ensureMixBus();
+    if (!dest) {
+      showBanner("AUDIO MIXER NOT READY", true);
+      return;
+    }
+    try {
+      const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+      const mimeType = candidates.find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
+      const mr = mimeType ? new MediaRecorder(dest.stream, { mimeType }) : new MediaRecorder(dest.stream);
+      recordChunksRef.current = [];
+      const startedAt = new Date().toISOString();
+      recordingStartedAtRef.current = Date.now();
+      const recRideCode = rideCodeRef.current || "LOCAL";
+
+      mr.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) recordChunksRef.current.push(ev.data);
+      };
+      mr.onstop = () => {
+        const chunks = recordChunksRef.current;
+        recordChunksRef.current = [];
+        if (chunks.length === 0) return;
+        const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
+        const durationSec = Math.max(1, Math.round((Date.now() - recordingStartedAtRef.current) / 1000));
+        const url = URL.createObjectURL(blob);
+        const item: SavedRecording = {
+          id: `rec-${Date.now().toString(36)}`,
+          rideCode: recRideCode,
+          startedAt,
+          durationSec,
+          mimeType: blob.type || "audio/webm",
+          url,
+          sizeBytes: blob.size
+        };
+        setSavedRecordings((prev) => [item, ...prev].slice(0, 20));
+        if (activeSessionLogRef.current) {
+          activeSessionLogRef.current.recordingCount += 1;
+        }
+        appendSessionEvent("RECORDING_SAVED", `${durationSec}s (${Math.round(blob.size / 1024)} KB)`);
+        showBanner(`REC SAVED (${durationSec}s)`, false);
+      };
+
+      mr.start(1000);
+      mediaRecorderRef.current = mr;
+      setIsRecording(true);
+      setRecordingSeconds(0);
+      if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = setInterval(() => {
+        setRecordingSeconds(Math.max(0, Math.round((Date.now() - recordingStartedAtRef.current) / 1000)));
+      }, 500);
+      appendSessionEvent("RECORDING_STARTED", `CH ${recRideCode}`);
+      showBanner("RECORDING STARTED", false, false);
+    } catch {
+      showBanner("RECORDING FAILED TO START", true);
+    }
+  }, [appendSessionEvent, ensureMixBus, showBanner]);
+
+  const toggleRecording = useCallback(() => {
+    if (isRecording) {
+      stopSessionRecording();
+    } else {
+      startSessionRecording();
+    }
+  }, [isRecording, startSessionRecording, stopSessionRecording]);
+
+  const sendVoicePacket = useCallback(
+    (packet: SignalEnvelope) => {
+      const envelope: SignalEnvelope = {
+        ...packet,
+        from: peerIdRef.current,
+        callsign: getCleanCallsign(),
+        ts: Date.now()
+      };
+      const raw = JSON.stringify(envelope);
+      if (lanWsRef.current?.readyState === WebSocket.OPEN) {
+        try { lanWsRef.current.send(raw); } catch {}
+      }
+      wsPoolRef.current.forEach((ws) => {
+        if (ws.readyState === WebSocket.OPEN) {
+          try { ws.send(raw); } catch {}
+        }
+      });
+      peersRef.current.forEach((p, id) => {
+        if (envelope.to && envelope.to !== "ALL" && envelope.to !== id) return;
+        if (p.dc && p.dc.readyState === "open") {
+          try { p.dc.send(raw); } catch {}
+        }
+      });
+      lanBridgeRef.current?.send(envelope).catch(() => {});
+    },
+    [getCleanCallsign]
+  );
+
+  const stopWsVoiceCapture = useCallback(() => {
+    if (wsVoiceProcRef.current) {
+      try { wsVoiceProcRef.current.disconnect(); } catch {}
+      wsVoiceProcRef.current.onaudioprocess = null;
+      wsVoiceProcRef.current = null;
+    }
+    if (wsVoiceSourceRef.current) {
+      try { wsVoiceSourceRef.current.disconnect(); } catch {}
+      wsVoiceSourceRef.current = null;
+    }
+    if (wsVoiceMuteGainRef.current) {
+      try { wsVoiceMuteGainRef.current.disconnect(); } catch {}
+      wsVoiceMuteGainRef.current = null;
+    }
+    wsVoiceStreamRef.current = null;
+  }, []);
+
+  const syncWsVoiceCapture = useCallback(
+    (needRelay: boolean) => {
+      if (!needRelay || roleRef.current === "NONE") {
+        stopWsVoiceCapture();
+        return;
+      }
+      const stream = localStreamRef.current || rawMicStreamRef.current;
+      const ctx = ensureAudioContextUnlocked();
+      if (!stream || !ctx || typeof ctx.createScriptProcessor !== "function") return;
+      if (wsVoiceProcRef.current && wsVoiceStreamRef.current === stream) return;
+      stopWsVoiceCapture();
+      try {
+        const src = ctx.createMediaStreamSource(stream);
+        const proc = ctx.createScriptProcessor(2048, 1, 1);
+        const silentGain = ctx.createGain();
+        silentGain.gain.value = 0;
+
+        proc.onaudioprocess = (ev) => {
+          if (roleRef.current === "NONE" || !isLocallyTransmitting()) return;
+          let hasFallbackPeer = false;
+          peersRef.current.forEach((p, id) => {
+            if (!p.wsVoiceFallback) return;
+            if (voiceTargetRef.current === "ALL" || voiceTargetRef.current === id) {
+              hasFallbackPeer = true;
+            }
+          });
+          if (!hasFallbackPeer) return;
+          const chan = ev.inputBuffer.getChannelData(0);
+          const b64 = encodePcm16Base64(chan, ctx.sampleRate, WS_VOICE_SAMPLE_RATE);
+          if (!b64) return;
+          sendVoicePacket({
+            type: "WS_VOICE",
+            to: voiceTargetRef.current,
+            rideCode: rideCodeRef.current,
+            sr: WS_VOICE_SAMPLE_RATE,
+            pcm: b64
+          });
+        };
+
+        src.connect(proc);
+        proc.connect(silentGain);
+        silentGain.connect(ctx.destination);
+        wsVoiceSourceRef.current = src;
+        wsVoiceProcRef.current = proc;
+        wsVoiceMuteGainRef.current = silentGain;
+        wsVoiceStreamRef.current = stream;
+      } catch {}
+    },
+    [ensureAudioContextUnlocked, isLocallyTransmitting, sendVoicePacket, stopWsVoiceCapture]
+  );
+
+  const playWsVoiceFrame = useCallback(
+    (senderId: string, base64Pcm: string, sr = WS_VOICE_SAMPLE_RATE) => {
+      const ctx = ensureAudioContextUnlocked();
+      if (!ctx || !base64Pcm) return;
+      const samples = decodePcm16Base64(base64Pcm);
+      if (samples.length === 0) return;
+
+      let peak = 0;
+      for (let i = 0; i < samples.length; i += 4) {
+        const a = Math.abs(samples[i]);
+        if (a > peak) peak = a;
+      }
+      setRxLevel(Math.min(100, Math.round(peak * 140)));
+
+      try {
+        const sampleRate = sr >= 8000 && sr <= 48000 ? sr : WS_VOICE_SAMPLE_RATE;
+        const buf = ctx.createBuffer(1, samples.length, sampleRate);
+        buf.getChannelData(0).set(samples);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+
+        const gain = ctx.createGain();
+        const duckVol =
+          !dspRef.current.echoGuard
+            ? 1.0
+            : txModeRef.current === "PTT" && isPttPressedRef.current
+            ? 0.35
+            : 1.0;
+        gain.gain.value = duckVol;
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        if (mixDestRef.current && mixDestRef.current.context === ctx) {
+          gain.connect(mixDestRef.current);
+        }
+
+        const nowAudio = ctx.currentTime;
+        const prevHead = wsPlayHeadRef.current.get(senderId) || 0;
+        const startAt = prevHead > nowAudio && prevHead < nowAudio + 0.45 ? prevHead : nowAudio + 0.085;
+        wsPlayHeadRef.current.set(senderId, startAt + buf.duration);
+        src.start(startAt);
+      } catch {}
+    },
+    [ensureAudioContextUnlocked]
+  );
+
   const buildRosterSnapshot = useCallback((): RosterItem[] => {
     const snapshot: RosterItem[] = [
       {
@@ -620,7 +987,9 @@ export function useMotoTalkieEngine() {
         callsign: getCleanCallsign(),
         role: "HOST",
         muted: !isLocallyTransmitting(),
-        mutedByHost: false
+        mutedByHost: false,
+        joinedAt: activeSessionLogRef.current ? Date.parse(activeSessionLogRef.current.startedAt) : Date.now(),
+        connectedAt: activeSessionLogRef.current ? Date.parse(activeSessionLogRef.current.startedAt) : Date.now()
       }
     ];
     peersRef.current.forEach((p) => {
@@ -629,7 +998,9 @@ export function useMotoTalkieEngine() {
         callsign: p.callsign,
         role: "UNIT",
         muted: p.mutedByHost || p.selfMuted,
-        mutedByHost: Boolean(p.mutedByHost)
+        mutedByHost: Boolean(p.mutedByHost),
+        joinedAt: p.joinedAt,
+        connectedAt: p.connectedAt
       });
     });
     return snapshot;
@@ -785,20 +1156,34 @@ export function useMotoTalkieEngine() {
       const allowed = voiceTargetRef.current === "ALL" || voiceTargetRef.current === peerId;
       sender.replaceTrack(allowed && activeTrack ? activeTrack : null).catch(() => {});
     });
-  }, [buildOutgoingStream, isLocallyTransmitting]);
+    if (roleRef.current !== "NONE") {
+      ensureMixBus();
+      const anyWs = Array.from(peersRef.current.values()).some((p) => p.wsVoiceFallback);
+      if (anyWs) syncWsVoiceCapture(true);
+    }
+  }, [buildOutgoingStream, ensureMixBus, isLocallyTransmitting, syncWsVoiceCapture]);
 
   const refreshOverallConnectionStatus = useCallback(() => {
     let anyConnected = false;
     let anySyncing = false;
+    let anyWsFallback = false;
     peersRef.current.forEach((p) => {
       const s = p.pc.iceConnectionState;
-      if (s === "connected" || s === "completed") anyConnected = true;
-      else if (s === "new" || s === "checking" || s === "disconnected") anySyncing = true;
+      if (s === "connected" || s === "completed") {
+        anyConnected = true;
+      } else if (p.wsVoiceFallback) {
+        anyConnected = true;
+        anyWsFallback = true;
+      } else if (s === "new" || s === "checking" || s === "disconnected") {
+        anySyncing = true;
+      }
     });
+    setWsVoiceActive(anyWsFallback);
+    syncWsVoiceCapture(anyWsFallback);
 
     if (anyConnected) {
       setStatusKind("linked");
-      setStatusText("LINKED");
+      setStatusText(anyWsFallback ? "LAN VOICE" : "LINKED");
       if (!statsTimerRef.current) {
         statsTimerRef.current = setInterval(async () => {
           let bestRtt: number | null = null;
@@ -903,6 +1288,9 @@ export function useMotoTalkieEngine() {
         source.connect(analyser);
         source.connect(rxPlayGain);
         rxPlayGain.connect(ctx.destination);
+        if (mixDestRef.current && mixDestRef.current.context === ctx) {
+          source.connect(mixDestRef.current);
+        }
         rxAnalysersRef.current.set(peerId, {
           source,
           analyser,
@@ -1068,6 +1456,13 @@ export function useMotoTalkieEngine() {
   );
 
   const handleIncomingSignalRef = useRef<(msg: SignalEnvelope) => Promise<void>>(async () => {});
+  const hostControlRef = useRef<{
+    promoteSelfToHost: (reasonText: string) => Promise<void>;
+    transferHostTo: (targetPeerId: string, leaveAfter: boolean) => void;
+  }>({
+    promoteSelfToHost: async () => {},
+    transferHostTo: () => {}
+  });
 
   const handlePeerDataPacket = useCallback(
     (msg: SignalEnvelope, fallbackPeerId: string) => {
@@ -1218,7 +1613,10 @@ export function useMotoTalkieEngine() {
         return existing;
       }
 
-      const rtcConfig = options.offlineOnly ? RTC_CONFIG_OFFLINE_ONLY : RTC_CONFIG_LOCAL_AND_STUN;
+      const rtcConfig =
+        options.offlineOnly || !navigator.onLine || preferLanOnlyIceRef.current
+          ? RTC_CONFIG_OFFLINE_ONLY
+          : RTC_CONFIG_LOCAL_AND_STUN;
       const pc = new RTCPeerConnection(rtcConfig);
 
       if (localStreamRef.current) {
@@ -1262,6 +1660,9 @@ export function useMotoTalkieEngine() {
         mutedByHost: false,
         selfMuted: false,
         connected: false,
+        joinedAt: Date.now(),
+        connectedAt: null,
+        wsVoiceFallback: false,
         isManualOffline: Boolean(options.isManualOffline),
         rawRxAudioEl,
         rawRxStream: null,
@@ -1317,7 +1718,13 @@ export function useMotoTalkieEngine() {
         session.connected = s === "connected" || s === "completed";
         session.lastSeen = Date.now();
         if (session.connected && !prevConnected) {
+          if (!session.connectedAt) session.connectedAt = Date.now();
+          session.wsVoiceFallback = false;
           playRadioBeep(audioCtxRef.current, 1450, 0.06);
+          appendSessionEvent("PEER_CONNECTED", `${session.callsign} (ICE)`);
+          if (activeSessionLogRef.current && !activeSessionLogRef.current.peersJoined.includes(session.callsign)) {
+            activeSessionLogRef.current.peersJoined.push(session.callsign);
+          }
         }
         refreshOverallConnectionStatus();
         renderRoster();
@@ -1444,6 +1851,16 @@ export function useMotoTalkieEngine() {
         try { directHostWsRef.current.close(); } catch {}
         directHostWsRef.current = null;
       }
+      wsPoolRef.current.forEach((ws) => {
+        try { ws.close(); } catch {}
+      });
+      wsPoolRef.current.clear();
+      stopSessionRecording();
+      stopWsVoiceCapture();
+      wsPlayHeadRef.current.clear();
+      setWsVoiceActive(false);
+      preferLanOnlyIceRef.current = false;
+      finalizeSessionLog(notifyPeers ? (wasHost ? "HOST_CLOSED" : "LEFT") : "DISCONNECTED");
 
       peersRef.current.forEach((p) => {
         if (p.iceRestartTimer) clearTimeout(p.iceRestartTimer);
@@ -1530,28 +1947,27 @@ export function useMotoTalkieEngine() {
     ]
   );
 
-  const altDirectWsRef = useRef<WebSocket | null>(null);
+  const wsPoolRef = useRef<Map<string, WebSocket>>(new Map());
 
   const openDirectWsUrl = useCallback(
-    (url: string, slot: "primary" | "alt") => {
-      const targetRef = slot === "primary" ? directHostWsRef : altDirectWsRef;
-      if (
-        targetRef.current &&
-        targetRef.current.url === url &&
-        (targetRef.current.readyState === WebSocket.OPEN ||
-          targetRef.current.readyState === WebSocket.CONNECTING)
-      ) {
+    (url: string, _slot: "primary" | "alt") => {
+      const existing = wsPoolRef.current.get(url);
+      if (existing && (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING)) {
         return;
       }
-      if (targetRef.current) {
-        try { targetRef.current.close(); } catch {}
-        targetRef.current = null;
+      if (wsPoolRef.current.size >= 8) {
+        const firstKey = wsPoolRef.current.keys().next().value;
+        if (firstKey) {
+          try { wsPoolRef.current.get(firstKey)?.close(); } catch {}
+          wsPoolRef.current.delete(firstKey);
+        }
       }
       try {
         const ws = new WebSocket(url);
-        targetRef.current = ws;
+        wsPoolRef.current.set(url, ws);
+        directHostWsRef.current = ws;
         ws.onopen = () => {
-          if (targetRef.current !== ws) return;
+          if (wsPoolRef.current.get(url) !== ws) return;
           if (roleRef.current === "HOST" && rideCodeRef.current) {
             try {
               ws.send(
@@ -1587,7 +2003,8 @@ export function useMotoTalkieEngine() {
           } catch {}
         };
         ws.onclose = () => {
-          if (targetRef.current === ws) targetRef.current = null;
+          if (wsPoolRef.current.get(url) === ws) wsPoolRef.current.delete(url);
+          if (directHostWsRef.current === ws) directHostWsRef.current = null;
         };
         ws.onerror = () => {
           try { ws.close(); } catch {}
@@ -1668,6 +2085,38 @@ export function useMotoTalkieEngine() {
 
   handleIncomingSignalRef.current = async (msg: SignalEnvelope) => {
     if (!msg || !msg.type || msg.from === peerIdRef.current) return;
+
+    if (msg.type === "WS_VOICE" && msg.rideCode === rideCodeRef.current && typeof msg.pcm === "string") {
+      if (msg.to && msg.to !== "ALL" && msg.to !== peerIdRef.current) return;
+      const peer = msg.from ? peersRef.current.get(msg.from) : undefined;
+      if (peer?.mutedByHost) return;
+      if (peer) {
+        peer.lastSeen = Date.now();
+        if (!peer.connected && !peer.wsVoiceFallback) {
+          peer.wsVoiceFallback = true;
+          if (!peer.connectedAt) peer.connectedAt = Date.now();
+          appendSessionEvent("WS_VOICE_ACTIVE", `${peer.callsign} via TCP WebSocket`);
+          refreshOverallConnectionStatus();
+          renderRoster();
+        }
+      }
+      if (roleRef.current === "HOST" && (!msg.to || msg.to === "ALL") && msg.from) {
+        peersRef.current.forEach((p, id) => {
+          if (id === msg.from) return;
+          if (p.dc && p.dc.readyState === "open") {
+            try { p.dc.send(JSON.stringify(msg)); } catch {}
+          }
+        });
+      }
+      playWsVoiceFrame(String(msg.from || "UNIT"), String(msg.pcm), Number(msg.sr || WS_VOICE_SAMPLE_RATE));
+      return;
+    }
+
+    if (msg.type === "PROBE_HOST_FOUND" && msg.lanIp && msg.wsPort) {
+      connectDirectHostWs(String(msg.lanIp), Number(msg.wsPort));
+      return;
+    }
+
     if (msg.msgId) {
       if (seenMsgIdsRef.current.has(msg.msgId)) return;
       seenMsgIdsRef.current.add(msg.msgId);
@@ -1676,7 +2125,16 @@ export function useMotoTalkieEngine() {
         if (first) seenMsgIdsRef.current.delete(first);
       }
     }
-    if (msg.type === "SIG_PING") return;
+    if (msg.type === "SIG_PING") {
+      if (msg.from) {
+        const p = peersRef.current.get(msg.from);
+        if (p) p.lastSeen = Date.now();
+        if (roleRef.current === "CLIENT" && msg.from === hostLogicalIdRef.current) {
+          hostLastHeartbeatRef.current = Date.now();
+        }
+      }
+      return;
+    }
 
     // Incoming offline call ring can wake up a rider on the same Wi-Fi/hotspot even on Standby!
     if (msg.type === "CALL_RING") {
@@ -1714,6 +2172,9 @@ export function useMotoTalkieEngine() {
 
     if (msg.type === "HOST_BEACON" && (roleRef.current === "CLIENT" || roleRef.current === "NONE")) {
       if (msg.from && msg.rideCode) {
+        if (roleRef.current === "CLIENT" && msg.rideCode === rideCodeRef.current && (!hostLogicalIdRef.current || msg.from === hostLogicalIdRef.current)) {
+          hostLastHeartbeatRef.current = Date.now();
+        }
         discoveredRidesRef.current.set(msg.from, {
           hostId: msg.from,
           callsign: msg.callsign || "HOST",
@@ -1754,6 +2215,15 @@ export function useMotoTalkieEngine() {
     }
 
     if (msg.type === "JOIN_REQUEST" && roleRef.current === "HOST" && msg.rideCode === rideCodeRef.current && msg.from) {
+      // Remove any stale disconnected session sharing this peerId or callsign so rejoin never leaves ghosts
+      const incomingCallsign = String(msg.callsign || "").trim().toUpperCase();
+      if (incomingCallsign) {
+        for (const [oldId, oldPeer] of peersRef.current.entries()) {
+          if (oldId !== msg.from && oldPeer.callsign === incomingCallsign && !oldPeer.connected) {
+            removePeerSession(oldId);
+          }
+        }
+      }
       const existing = peersRef.current.get(msg.from);
       if (existing) {
         const ice = existing.pc.iceConnectionState;
@@ -1879,7 +2349,58 @@ export function useMotoTalkieEngine() {
       return;
     }
 
+    if (msg.type === "HOST_REQUEST" && roleRef.current === "HOST" && msg.rideCode === rideCodeRef.current && msg.from) {
+      const requester = peersRef.current.get(msg.from);
+      const reqName = String(msg.callsign || requester?.callsign || "RIDER");
+      const targetId = String(msg.from);
+      appendSessionEvent("HOST_REQUEST", reqName);
+      setConfirmModal({
+        title: "HOST TRANSFER REQUEST",
+        message: `@${reqName} wants to take over Host control for CH ${rideCodeRef.current}. Transfer Host role?`,
+        confirmLabel: "TRANSFER HOST",
+        onConfirm: () => {
+          setConfirmModal(null);
+          hostControlRef.current.transferHostTo(targetId, false);
+        }
+      });
+      return;
+    }
+
+    if (msg.type === "HOST_TRANSFER" && msg.rideCode === rideCodeRef.current && typeof msg.newHostId === "string") {
+      const newHostId = String(msg.newHostId);
+      const newHostName = String(msg.newHostCallsign || "HOST");
+      const prevHostId = typeof msg.previousHostId === "string" ? msg.previousHostId : null;
+      hostLastHeartbeatRef.current = Date.now();
+
+      if (prevHostId && msg.leaving) {
+        removePeerSession(prevHostId);
+      }
+
+      if (newHostId === peerIdRef.current) {
+        await hostControlRef.current.promoteSelfToHost(`FROM @${String(msg.callsign || "HOST")}`);
+        return;
+      }
+
+      roleRef.current = "CLIENT";
+      setRole("CLIENT");
+      hostLogicalIdRef.current = newHostId;
+      peersRef.current.forEach((p, id) => {
+        p.role = id === newHostId ? "HOST" : "UNIT";
+      });
+      if (rosterSnapshotRef.current.length > 0) {
+        rosterSnapshotRef.current = rosterSnapshotRef.current
+          .filter((r) => !(msg.leaving && prevHostId && r.peerId === prevHostId))
+          .map((r) => ({ ...r, role: r.peerId === newHostId ? "HOST" : "UNIT" }));
+      }
+      if (activeSessionLogRef.current) activeSessionLogRef.current.hostCallsign = newHostName;
+      appendSessionEvent("HOST_TRANSFER", `New Host: ${newHostName}`);
+      renderRoster();
+      showBanner(`NEW HOST: @${newHostName}`, false);
+      return;
+    }
+
     if (msg.type === "ROSTER_SYNC" && roleRef.current === "CLIENT" && msg.rideCode === rideCodeRef.current) {
+      hostLastHeartbeatRef.current = Date.now();
       const roster = Array.isArray(msg.roster) ? msg.roster : [];
       rosterSnapshotRef.current = roster;
       const selfEntry = roster.find((r) => r.peerId === peerIdRef.current);
@@ -1921,10 +2442,18 @@ export function useMotoTalkieEngine() {
       removePeerSession(msg.from);
       if (roleRef.current === "HOST") {
         broadcastRosterSync();
+        appendSessionEvent("PEER_LEFT", name);
         showBanner(`${name} LEFT CHANNEL`, false);
-      } else if (msg.reason === "HOST_CLOSED" || msg.from === hostLogicalIdRef.current) {
+      } else if (msg.reason === "HOST_CLOSED") {
         disconnectRide(false);
         showBanner("HOST CLOSED CHANNEL", true);
+      } else if (msg.from === hostLogicalIdRef.current) {
+        // Keep Client in CH XXXX so when Host/range returns they seamlessly reconnect
+        setStatusKind("linking");
+        setStatusText("LINKING");
+        refreshOverallConnectionStatus();
+        renderRoster();
+        showBanner("RECONNECTING TO HOST...", false);
       }
     }
   };
@@ -1938,41 +2467,59 @@ export function useMotoTalkieEngine() {
       }
       if (!lanWsRef.current) connectLocalLanWebSocket();
       const now = Date.now();
-      dataConnsRef.current.forEach((conn) => {
-        if (conn?.open) {
-          try {
-            conn.send({ type: "SIG_PING", from: peerIdRef.current, rideCode: rideCodeRef.current, ts: now });
-          } catch {}
+      sendSignal({
+        type: "SIG_PING",
+        rideCode: rideCodeRef.current,
+        ts: now
+      });
+
+      const hasLanLink = Boolean(
+        lanWsRef.current?.readyState === WebSocket.OPEN ||
+          wsPoolRef.current.size > 0 ||
+          lanBridgeRef.current?.active
+      );
+
+      let activatedWsFallback = false;
+      peersRef.current.forEach((peer) => {
+        const ice = peer.pc.iceConnectionState;
+        const dcOpen = Boolean(peer.dc && peer.dc.readyState === "open");
+        if (ice !== "connected" && ice !== "completed" && !peer.wsVoiceFallback) {
+          if ((hasLanLink || dcOpen) && (now - peer.joinedAt >= 2500 || ice === "failed" || ice === "disconnected")) {
+            peer.wsVoiceFallback = true;
+            if (!peer.connectedAt) peer.connectedAt = now;
+            activatedWsFallback = true;
+            appendSessionEvent("WS_VOICE_FALLBACK", `${peer.callsign} -> LAN TCP Relay`);
+          }
         }
       });
+      if (activatedWsFallback) {
+        refreshOverallConnectionStatus();
+        renderRoster();
+      }
+
       if (roleRef.current === "CLIENT" && peersRef.current.size === 0 && pendingLanJoinRef.current) {
         sendSignal({
           ...pendingLanJoinRef.current,
           msgId: `${peerIdRef.current}-retry-${Date.now()}`
         });
       }
+
       if (roleRef.current === "HOST") {
         let evicted = false;
         peersRef.current.forEach((peer, pId) => {
           if (peer.isManualOffline) return;
           const ice = peer.pc.iceConnectionState;
-          const conn = dataConnsRef.current.get(pId);
-          const dcOpen = Boolean(peer.dc && peer.dc.readyState === "open");
-          const sigOpen = Boolean(
-            conn?.open ||
-              (lanWsRef.current && lanWsRef.current.readyState === WebSocket.OPEN) ||
-              lanBridgeRef.current?.active ||
-              dcOpen
-          );
-          if ((ice === "failed" || ice === "closed" || (!peer.connected && !sigOpen)) && now - peer.lastSeen > 12000) {
+          const iceAlive = ice === "connected" || ice === "completed";
+          // Evict ghost/closed tabs/devices if not ICE-connected and silent > 8s
+          if (!iceAlive && now - peer.lastSeen > 8000) {
             removePeerSession(pId);
             evicted = true;
           }
         });
         if (evicted) broadcastRosterSync();
       }
-    }, 6000);
-  }, [broadcastRosterSync, connectLocalLanWebSocket, removePeerSession]);
+    }, 2500);
+  }, [appendSessionEvent, broadcastRosterSync, connectLocalLanWebSocket, refreshOverallConnectionStatus, removePeerSession, renderRoster, sendSignal]);
 
   const initHostPeerBroker = useCallback(
     (code: string, attempt = 0) => {
@@ -2149,6 +2696,8 @@ export function useMotoTalkieEngine() {
       rosterSnapshotRef.current = [];
       roleRef.current = "HOST";
       rideCodeRef.current = newCode;
+      preferLanOnlyIceRef.current = !navigator.onLine;
+      startNewSessionLog(newCode, "HOST", getCleanCallsign());
 
       setRole("HOST");
       setRideCode(newCode);
@@ -2157,13 +2706,16 @@ export function useMotoTalkieEngine() {
       setStatNodes(1);
       setScreen("INTERCOM");
       setAppTab("RADIO");
-      setQrOpen(!navigator.onLine);
+      setQrOpen(false);
 
       applyMicrophoneGate();
       refreshOverallConnectionStatus();
       renderRoster();
       addNotification(`CHANNEL ${newCode} OPENED`, false);
       await requestWakeLock();
+      if (sessionRecPrefRef.current) {
+        startSessionRecording();
+      }
 
       const lanRes = await lanBridgeRef.current?.start({
         mode: "HOST",
@@ -2310,6 +2862,12 @@ export function useMotoTalkieEngine() {
         const matchedRide = targetHostId
           ? discoveredRidesRef.current.get(targetHostId)
           : Array.from(discoveredRidesRef.current.values()).find((r) => r.rideCode === cleanCode);
+        preferLanOnlyIceRef.current = Boolean(!navigator.onLine || (matchedRide && matchedRide.source !== "PEERJS"));
+        hostLastHeartbeatRef.current = Date.now();
+        startNewSessionLog(cleanCode, "CLIENT", matchedRide?.callsign || "HOST");
+        if (sessionRecPrefRef.current) {
+          startSessionRecording();
+        }
         if (matchedRide?.lanIp) {
           connectDirectHostWs(matchedRide.lanIp, matchedRide.wsPort || 8080);
         }
@@ -2525,6 +3083,204 @@ export function useMotoTalkieEngine() {
     },
     [sendSignal, showBanner]
   );
+
+  const promoteSelfToHost = useCallback(
+    async (reasonText: string) => {
+      const code = rideCodeRef.current;
+      if (!code) return;
+      roleRef.current = "HOST";
+      hostLogicalIdRef.current = peerIdRef.current;
+      setRole("HOST");
+      peersRef.current.forEach((p) => {
+        p.role = "UNIT";
+      });
+      rosterSnapshotRef.current = buildRosterSnapshot();
+
+      if (activeSessionLogRef.current) {
+        activeSessionLogRef.current.role = "HOST";
+        activeSessionLogRef.current.hostCallsign = getCleanCallsign();
+      }
+      appendSessionEvent("HOST_PROMOTED", reasonText);
+      addNotification(`YOU ARE NOW HOST OF CH ${code}`, false);
+      showBanner(`YOU ARE NOW HOST (${reasonText})`, false);
+      renderRoster();
+      refreshOverallConnectionStatus();
+
+      const lanRes = await lanBridgeRef.current?.start({
+        mode: "HOST",
+        callsign: getCleanCallsign(),
+        peerId: peerIdRef.current,
+        rideCode: code
+      });
+      if (lanRes) {
+        setLanInfo({ active: true, lanIp: lanRes.lanIp, wsPort: lanRes.wsPort });
+      }
+      initHostPeerBroker(code);
+      if (beaconTimerRef.current) clearInterval(beaconTimerRef.current);
+      const sendBeacon = () =>
+        sendSignal({
+          type: "HOST_BEACON",
+          rideCode: code,
+          lanIp: lanRes?.lanIp || undefined,
+          wsPort: lanRes?.wsPort || 8080
+        });
+      sendBeacon();
+      beaconTimerRef.current = setInterval(sendBeacon, 1200);
+      broadcastRosterSync();
+    },
+    [
+      addNotification,
+      appendSessionEvent,
+      broadcastRosterSync,
+      buildRosterSnapshot,
+      getCleanCallsign,
+      initHostPeerBroker,
+      refreshOverallConnectionStatus,
+      renderRoster,
+      sendSignal,
+      showBanner
+    ]
+  );
+
+  const transferHostTo = useCallback(
+    (targetPeerId: string, leaveAfter: boolean) => {
+      if (roleRef.current !== "HOST") return;
+      const peer = peersRef.current.get(targetPeerId);
+      const targetCallsign = peer?.callsign || rosterSnapshotRef.current.find((r) => r.peerId === targetPeerId)?.callsign || "RIDER";
+      sendSignal({
+        type: "HOST_TRANSFER",
+        to: "ALL",
+        rideCode: rideCodeRef.current,
+        newHostId: targetPeerId,
+        newHostCallsign: targetCallsign,
+        previousHostId: peerIdRef.current,
+        leaving: leaveAfter
+      });
+      appendSessionEvent("HOST_TRANSFER", `To ${targetCallsign}${leaveAfter ? " (leaving)" : ""}`);
+
+      if (leaveAfter) {
+        disconnectRide(false);
+        showBanner(`PASSED HOST TO @${targetCallsign}`, false);
+        return;
+      }
+
+      if (beaconTimerRef.current) {
+        clearInterval(beaconTimerRef.current);
+        beaconTimerRef.current = null;
+      }
+      roleRef.current = "CLIENT";
+      hostLogicalIdRef.current = targetPeerId;
+      hostLastHeartbeatRef.current = Date.now();
+      setRole("CLIENT");
+      if (peer) peer.role = "HOST";
+      peersRef.current.forEach((p, id) => {
+        p.role = id === targetPeerId ? "HOST" : "UNIT";
+      });
+      rosterSnapshotRef.current = rosterSnapshotRef.current.map((r) => ({
+        ...r,
+        role: r.peerId === targetPeerId ? "HOST" : "UNIT"
+      }));
+      if (activeSessionLogRef.current) {
+        activeSessionLogRef.current.role = "CLIENT";
+        activeSessionLogRef.current.hostCallsign = targetCallsign;
+      }
+      lanBridgeRef.current
+        ?.start({
+          mode: "CLIENT",
+          callsign: getCleanCallsign(),
+          peerId: peerIdRef.current,
+          rideCode: rideCodeRef.current
+        })
+        .catch(() => {});
+      renderRoster();
+      refreshOverallConnectionStatus();
+      showBanner(`HOST PASSED TO @${targetCallsign}`, false);
+    },
+    [
+      appendSessionEvent,
+      disconnectRide,
+      getCleanCallsign,
+      refreshOverallConnectionStatus,
+      renderRoster,
+      sendSignal,
+      showBanner
+    ]
+  );
+
+  const passHostAndLeave = useCallback(() => {
+    const candidates: Array<{ peerId: string; role: "HOST" | "UNIT"; joinedAt?: number }> = [];
+    peersRef.current.forEach((p) => {
+      if (!p.isManualOffline) candidates.push({ peerId: p.peerId, role: "UNIT", joinedAt: p.joinedAt });
+    });
+    const next = electNextHostPeer(candidates, peerIdRef.current);
+    if (!next) {
+      disconnectRide(true);
+      return;
+    }
+    transferHostTo(next.peerId, true);
+  }, [disconnectRide, transferHostTo]);
+
+  const requestHostRole = useCallback(() => {
+    if (roleRef.current !== "CLIENT" || !rideCodeRef.current) return;
+    playRadioBeep(audioCtxRef.current, 1280, 0.05);
+    sendSignal({
+      type: "HOST_REQUEST",
+      to: hostLogicalIdRef.current || hostBrokerIdForCode(rideCodeRef.current),
+      rideCode: rideCodeRef.current
+    });
+    showBanner("HOST REQUEST SENT", false);
+  }, [sendSignal, showBanner]);
+
+  hostControlRef.current = { promoteSelfToHost, transferHostTo };
+
+  const setSessionRecordingEnabled = useCallback((next: boolean) => {
+    sessionRecPrefRef.current = next;
+    setSessionRecordingEnabledState(next);
+    try {
+      localStorage.setItem(RECORDING_PREF_KEY, next ? "1" : "0");
+    } catch {}
+    if (next && roleRef.current !== "NONE") {
+      startSessionRecording();
+    } else if (!next && isRecording) {
+      stopSessionRecording();
+    }
+  }, [isRecording, startSessionRecording, stopSessionRecording]);
+
+  const deleteRecording = useCallback((id: string) => {
+    setSavedRecordings((prev) => {
+      const target = prev.find((r) => r.id === id);
+      if (target?.url) {
+        try { URL.revokeObjectURL(target.url); } catch {}
+      }
+      return prev.filter((r) => r.id !== id);
+    });
+  }, []);
+
+  const exportSessionLogsJson = useCallback(() => {
+    try {
+      const payload = JSON.stringify(sessionLogs, null, 2);
+      const blob = new Blob([payload], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `mototalkie-logs-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => {
+        try { URL.revokeObjectURL(url); } catch {}
+      }, 2000);
+      showBanner("EXPORTED SESSION LOGS JSON", false, false);
+    } catch {
+      showBanner("EXPORT FAILED", true);
+    }
+  }, [sessionLogs, showBanner]);
+
+  const clearSessionLogs = useCallback(() => {
+    setSessionLogs([]);
+    saveSessionLogs([]);
+    showBanner("SESSION LOGS CLEARED", false, false);
+  }, [showBanner]);
 
   const acceptIncomingCall = useCallback(async () => {
     const call = incomingCall;
@@ -2899,10 +3655,25 @@ export function useMotoTalkieEngine() {
       setStatusText("READY");
       setScreen("JOIN");
       setAppTab("RADIO");
-      showBanner(`CH-${qrJoinCode} DETECTED — TAP LOCK TO JOIN`, false);
+      showBanner(`CH-${qrJoinCode} DETECTED — TAP JOIN TO CONNECT`, false);
     }
 
+    const onPageHide = () => {
+      if (roleRef.current !== "NONE" && rideCodeRef.current) {
+        sendSignal({
+          type: "HANGUP",
+          to: roleRef.current === "HOST" ? "ALL" : (hostLogicalIdRef.current || hostBrokerIdForCode(rideCodeRef.current)),
+          rideCode: rideCodeRef.current,
+          reason: roleRef.current === "HOST" ? "HOST_TEMP_DROP" : "CLIENT_LEFT"
+        });
+      }
+    };
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("beforeunload", onPageHide);
+
     return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("beforeunload", onPageHide);
       document.body.removeEventListener("pointerdown", onFirstPointer);
       window.removeEventListener("storage", onStorage);
       document.removeEventListener("visibilitychange", onVis);
@@ -3027,6 +3798,31 @@ export function useMotoTalkieEngine() {
     hostToggleMutePeer,
     hostWarnPeer,
     hostKickPeer,
+    transferHostTo: (id: string) => {
+      const target = peersRef.current.get(id);
+      const targetName = target?.callsign || "RIDER";
+      setConfirmModal({
+        title: "TRANSFER HOST?",
+        message: `Make @${targetName} the Host of CH ${rideCodeRef.current}? You will remain connected as a Rider.`,
+        confirmLabel: "MAKE HOST",
+        onConfirm: () => {
+          setConfirmModal(null);
+          transferHostTo(id, false);
+        }
+      });
+    },
+    requestHostRole,
+    wsVoiceActive,
+    sessionRecordingEnabled,
+    setSessionRecordingEnabled,
+    isRecording,
+    recordingSeconds,
+    toggleRecording,
+    savedRecordings,
+    deleteRecording,
+    sessionLogs,
+    exportSessionLogsJson,
+    clearSessionLogs,
     ringPeer,
     prepareClientOfflineOffer,
     acceptClientOfflineAnswer,
@@ -3035,16 +3831,28 @@ export function useMotoTalkieEngine() {
     setConfirmModal,
     requestDisconnectWithConfirm: () => {
       const chLabel = rideCodeRef.current ? `CH ${rideCodeRef.current}` : "THIS CHANNEL";
+      const hasActiveRiders = isHost && peersRef.current.size > 0;
       setConfirmModal({
-        title: isHost ? "CLOSE CHANNEL?" : "DROP LINK?",
-        message: isHost
-          ? `Are you sure you want to close ${chLabel} and disconnect all riders?`
+        title: isHost ? (hasActiveRiders ? "LEAVE OR CLOSE?" : "CLOSE CHANNEL?") : "DROP LINK?",
+        message: hasActiveRiders
+          ? `Pass Host to another rider so ${chLabel} keeps running, or close the ride for everyone.`
+          : isHost
+          ? `Are you sure you want to close ${chLabel}?`
           : `Are you sure you want to leave ${chLabel}?`,
-        confirmLabel: isHost ? "CLOSE CHANNEL" : "DROP LINK",
+        confirmLabel: hasActiveRiders ? "CLOSE ALL" : isHost ? "CLOSE CHANNEL" : "DROP LINK",
         onConfirm: () => {
           setConfirmModal(null);
           disconnectRide(true);
-        }
+        },
+        ...(hasActiveRiders
+          ? {
+              secondaryLabel: "PASS HOST & LEAVE",
+              onSecondary: () => {
+                setConfirmModal(null);
+                passHostAndLeave();
+              }
+            }
+          : {})
       });
     },
     lanInfo,

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import type { AppTab, ThemeMode } from "../types/radio";
 import { AppLogoBadge, BackArrowIcon, SettingsIcon } from "./Icons";
 
@@ -25,43 +25,36 @@ export const TopBar: React.FC<TopBarProps> = ({
   onBack,
   onToggleMode
 }) => {
+  const [showStatusText, setShowStatusText] = useState(false);
   const isLight = mode === "light";
 
-  let statusPill = (
-    <span className="pill-badge-green">
-      <span className="pill-dot" aria-hidden="true" />
-      <span>{lanReady ? "Wi-Fi Ready" : "Hotspot Ready"}</span>
-    </span>
-  );
+  let dotTone: "green" | "orange" = "green";
+  let statusLabel = lanReady ? "Wi-Fi Ready" : "Hotspot Ready";
 
   if (inRideLobby) {
-    statusPill = (
-      <span className="pill-badge-green">
-        <span className="pill-dot" aria-hidden="true" />
-        <span>Hosting LAN</span>
-      </span>
-    );
+    dotTone = "green";
+    statusLabel = "Hosting LAN";
   } else if (activeTab === "SQUAD" && inActiveRide) {
-    statusPill = (
-      <span className="pill-badge-green">
-        <span className="pill-dot" aria-hidden="true" />
-        <span>{Math.max(1, statNodes)} Online</span>
-      </span>
-    );
+    dotTone = "green";
+    statusLabel = `${Math.max(1, statNodes)} Online`;
   } else if (inActiveRide) {
-    const label =
-      statusKind === "linked"
-        ? "CONNECTED"
-        : statusKind === "tx"
-        ? "WAIT RIDER"
-        : "LINKING";
-    statusPill = (
-      <span className={statusKind === "linked" ? "pill-badge-green" : "pill-badge-orange"}>
-        <span className="pill-dot" aria-hidden="true" />
-        <span>{label}</span>
-      </span>
-    );
+    if (statusKind === "linked") {
+      dotTone = "green";
+      statusLabel = "Connected";
+    } else if (statusKind === "tx") {
+      dotTone = "orange";
+      statusLabel = "Wait Rider";
+    } else {
+      dotTone = "orange";
+      statusLabel = "Linking";
+    }
   }
+
+  useEffect(() => {
+    if (!showStatusText) return;
+    const t = setTimeout(() => setShowStatusText(false), 3000);
+    return () => clearTimeout(t);
+  }, [showStatusText]);
 
   let leftBrand: React.ReactNode = (
     <div className="top-brand">
@@ -72,14 +65,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     </div>
   );
 
-  if (inRideLobby && activeTab === "RADIO") {
-    leftBrand = (
-      <button type="button" className="top-back-btn" onClick={onBack}>
-        <BackArrowIcon size={18} />
-        <span>Ride Code</span>
-      </button>
-    );
-  } else if (activeTab === "SQUAD") {
+  if (activeTab === "SQUAD") {
     leftBrand = (
       <button type="button" className="top-back-btn" onClick={onBack}>
         <BackArrowIcon size={18} />
@@ -105,7 +91,17 @@ export const TopBar: React.FC<TopBarProps> = ({
     <header className="top-bar">
       {leftBrand}
       <div className="row-wrap" style={{ gap: "7px", flexWrap: "nowrap" }}>
-        {statusPill}
+        <button
+          type="button"
+          className={`status-dot-pill ${dotTone}${showStatusText ? " expanded" : ""}`}
+          aria-label={`Connection status: ${statusLabel}`}
+          title={statusLabel}
+          onClick={() => setShowStatusText((v) => !v)}
+        >
+          <span className="pill-dot" aria-hidden="true" />
+          {showStatusText && <span className="status-dot-label">{statusLabel}</span>}
+        </button>
+
         <button
           type="button"
           className="chip-btn theme-pill-btn"

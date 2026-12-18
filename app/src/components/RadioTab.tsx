@@ -5,11 +5,13 @@ import { buildJoinUrl } from "../engine/useMotoTalkieEngine";
 import { renderQrInto } from "../engine/qr";
 import { QrScannerView } from "./QrScannerView";
 import {
+  CloseIcon,
   CopyIcon,
   JoinMeshIcon,
   MicLiveIcon,
   MicMutedIcon,
   QrGridIcon,
+  RecordDotIcon,
   SquadIcon,
   VoiceCharacterIcon
 } from "./Icons";
@@ -54,6 +56,9 @@ interface RadioTabProps {
   onToggleDspPreset: (preset: Exclude<DspPreset, "BYPASS">) => void;
   onResetDspToNormal: () => void;
   onJumpToQr: () => void;
+  isRecording: boolean;
+  recordingSeconds: number;
+  onToggleRecording: () => void;
   onRequestDisconnect: () => void;
   onShowBanner: (msg: string, isErr?: boolean, log?: boolean) => void;
   onCopyText: (txt: string, label: string) => void;
@@ -99,11 +104,14 @@ export const RadioTab: React.FC<RadioTabProps> = ({
   onToggleDspPreset,
   onResetDspToNormal,
   onJumpToQr,
+  isRecording,
+  recordingSeconds,
+  onToggleRecording,
   onRequestDisconnect,
   onShowBanner,
   onCopyText
 }) => {
-  const [offlineDetailsOpen, setOfflineDetailsOpen] = useState(!navigator.onLine);
+  const [offlineQrModalOpen, setOfflineQrModalOpen] = useState(false);
   const [showClientQr, setShowClientQr] = useState(false);
   const [scanningCamera, setScanningCamera] = useState(false);
   const [manualAnswerInput, setManualAnswerInput] = useState("");
@@ -138,7 +146,10 @@ export const RadioTab: React.FC<RadioTabProps> = ({
   }, [lobbyAnswerQrOpen, hostLocalAnswerToken, onShowBanner]);
 
   useEffect(() => {
-    if (screen !== "JOIN") setScanningCamera(false);
+    if (screen !== "JOIN") {
+      setScanningCamera(false);
+      setOfflineQrModalOpen(false);
+    }
     if (!hostLobbyOpen) {
       setLobbyScannerOpen(false);
       setLobbyQrOpen(false);
@@ -266,111 +277,145 @@ export const RadioTab: React.FC<RadioTabProps> = ({
                 </button>
               </div>
 
-              <div className="lan-ip-pill mono">
-                LAN IP: {lanIp ? `${lanIp}:${wsPort}` : `PORT ${wsPort} (WIFI/HOTSPOT)`}
+              <div className="connected-riders-line inside-card">
+                Connected Riders: <strong className="connected-counter mono">{peerCount}</strong>
               </div>
             </div>
 
-          {lobbyQrOpen && (
-            <div className="frosted-theme-card lobby-qr-drawer">
-              <div ref={lobbyQrRef} className="qr-box" />
-              <div style={{ display: "flex", gap: "6px", width: "100%" }}>
-                <button
-                  type="button"
-                  className="mini-btn mono"
-                  style={{ flex: 1, color: "var(--accent-2-text)" }}
-                  onClick={() => onCopyText(buildJoinUrl(rideCode, lanIp, wsPort), "JOIN LINK")}
-                >
-                  COPY LINK
-                </button>
-                <button
-                  type="button"
-                  className="mini-btn mini-btn-amber mono"
-                  style={{ flex: 1 }}
-                  onClick={() => setLobbyScannerOpen((v) => !v)}
-                >
-                  {lobbyScannerOpen ? "CLOSE CAM" : "SCAN RIDER QR"}
-                </button>
-              </div>
-
-              <QrScannerView
-                active={lobbyScannerOpen}
-                promptText="POINT CAMERA AT RIDER QR"
-                onStop={() => setLobbyScannerOpen(false)}
-                onError={(msg) => onShowBanner(msg, true)}
-                onDecoded={async (decoded) => {
-                  setLobbyScannerOpen(false);
-                  try {
-                    await onProcessHostOffer(decoded);
-                    setLobbyAnswerQrOpen(true);
-                  } catch {
-                    onShowBanner("NEED RIDER'S 'SHOW MY QR' CODE", true);
+            {lobbyQrOpen && (
+              <div
+                className="modal-backdrop"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Ride QR Code Popup"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) {
+                    setLobbyScannerOpen(false);
+                    setLobbyQrOpen(false);
                   }
                 }}
-              />
-
-              {lobbyAnswerQrOpen && (
-                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px" }}>
-                  <div ref={lobbyAnswerQrRef} className="qr-box" />
-                  <span className="mono" style={{ fontSize: "10px", color: "var(--accent-2-text)" }}>
-                    RIDER: SCAN THIS ANSWER QR
-                  </span>
-                </div>
-              )}
-
-              <details style={{ width: "100%" }}>
-                <summary className="mono" style={{ cursor: "pointer", fontSize: "10px", color: "var(--text-dim)" }}>
-                  MANUAL OFFLINE KEY FALLBACK
-                </summary>
-                <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginTop: "6px" }}>
-                  <textarea
-                    rows={2}
-                    value={lobbyManualOffer}
-                    onChange={(e) => setLobbyManualOffer(e.target.value)}
-                    placeholder="PASTE RIDER KEY..."
-                    className="mono field-textarea"
-                    style={{ fontSize: "10px" }}
-                  />
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" }}>
+              >
+                <div className="modal-box qr-popup-box">
+                  <div className="row-between" style={{ width: "100%" }}>
+                    <span className="mono" style={{ fontSize: "12px", fontWeight: 800, color: "var(--accent-text)" }}>
+                      RIDE {rideCode || "----"} QR PAIR
+                    </span>
                     <button
                       type="button"
-                      className="mini-btn mini-btn-amber mono"
-                      onClick={async () => {
-                        if (!lobbyManualOffer.trim()) return onShowBanner("PASTE RIDER KEY FIRST", true);
-                        try {
-                          await onProcessHostOffer(lobbyManualOffer.trim());
-                          onShowBanner("HOST KEY READY", false);
-                        } catch {
-                          onShowBanner("INVALID RIDER KEY", true);
-                        }
+                      className="icon-tool-btn"
+                      aria-label="Close QR Popup"
+                      onClick={() => {
+                        setLobbyScannerOpen(false);
+                        setLobbyQrOpen(false);
                       }}
                     >
-                      GEN KEY
+                      <CloseIcon size={15} />
                     </button>
+                  </div>
+                  <div ref={lobbyQrRef} className="qr-box" />
+                  <div style={{ display: "flex", gap: "6px", width: "100%" }}>
                     <button
                       type="button"
                       className="mini-btn mono"
-                      onClick={() => onCopyText(hostLocalAnswerToken, "HOST KEY")}
+                      style={{ flex: 1, color: "var(--accent-2-text)" }}
+                      onClick={() => onCopyText(buildJoinUrl(rideCode, lanIp, wsPort), "JOIN LINK")}
                     >
-                      COPY KEY
+                      COPY LINK
+                    </button>
+                    <button
+                      type="button"
+                      className="mini-btn mini-btn-amber mono"
+                      style={{ flex: 1 }}
+                      onClick={() => setLobbyScannerOpen((v) => !v)}
+                    >
+                      {lobbyScannerOpen ? "CLOSE CAM" : "SCAN RIDER QR"}
                     </button>
                   </div>
+
+                  <QrScannerView
+                    active={lobbyScannerOpen}
+                    promptText="POINT CAMERA AT RIDER QR"
+                    onStop={() => setLobbyScannerOpen(false)}
+                    onError={(msg) => onShowBanner(msg, true)}
+                    onDecoded={async (decoded) => {
+                      setLobbyScannerOpen(false);
+                      try {
+                        await onProcessHostOffer(decoded);
+                        setLobbyAnswerQrOpen(true);
+                      } catch {
+                        onShowBanner("NEED RIDER'S 'SHOW MY QR' CODE", true);
+                      }
+                    }}
+                  />
+
+                  {lobbyAnswerQrOpen && (
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px" }}>
+                      <div ref={lobbyAnswerQrRef} className="qr-box" />
+                      <span className="mono" style={{ fontSize: "10px", color: "var(--accent-2-text)" }}>
+                        RIDER: SCAN THIS ANSWER QR
+                      </span>
+                    </div>
+                  )}
+
+                  <details style={{ width: "100%" }}>
+                    <summary className="mono" style={{ cursor: "pointer", fontSize: "10px", color: "var(--text-dim)" }}>
+                      MANUAL OFFLINE KEY FALLBACK
+                    </summary>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginTop: "6px" }}>
+                      <textarea
+                        rows={2}
+                        value={lobbyManualOffer}
+                        onChange={(e) => setLobbyManualOffer(e.target.value)}
+                        placeholder="PASTE RIDER KEY..."
+                        className="mono field-textarea"
+                        style={{ fontSize: "10px" }}
+                      />
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" }}>
+                        <button
+                          type="button"
+                          className="mini-btn mini-btn-amber mono"
+                          onClick={async () => {
+                            if (!lobbyManualOffer.trim()) return onShowBanner("PASTE RIDER KEY FIRST", true);
+                            try {
+                              await onProcessHostOffer(lobbyManualOffer.trim());
+                              onShowBanner("HOST KEY READY", false);
+                            } catch {
+                              onShowBanner("INVALID RIDER KEY", true);
+                            }
+                          }}
+                        >
+                          GEN KEY
+                        </button>
+                        <button
+                          type="button"
+                          className="mini-btn mono"
+                          onClick={() => onCopyText(hostLocalAnswerToken, "HOST KEY")}
+                        >
+                          COPY KEY
+                        </button>
+                      </div>
+                    </div>
+                  </details>
                 </div>
-              </details>
-            </div>
-          )}
+              </div>
+            )}
 
-            <div className="connected-riders-line">
-              Connected Riders: <strong className="connected-counter mono">{peerCount}</strong>
+            <div className="s4-bottom-actions">
+              <button
+                type="button"
+                className="btn-close-lobby mono"
+                onClick={onRequestDisconnect}
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                className="cta-orange-pill console-open-btn"
+                onClick={onEnterIntercom}
+              >
+                Open Intercom Console &nbsp;→
+              </button>
             </div>
-
-            <button
-              type="button"
-              className="cta-orange-pill console-open-btn"
-              onClick={onEnterIntercom}
-            >
-              Open Intercom Console &nbsp;→
-            </button>
           </div>
         </div>
       )}
@@ -413,7 +458,7 @@ export const RadioTab: React.FC<RadioTabProps> = ({
                       style={{ padding: "8px 16px", fontSize: "11px", minHeight: "34px" }}
                       onClick={() => onJoinByCode(ride.rideCode, ride.hostId)}
                     >
-                      LOCK
+                      JOIN
                     </button>
                   </div>
                 ))
@@ -441,22 +486,22 @@ export const RadioTab: React.FC<RadioTabProps> = ({
             />
             <button
               type="button"
-              className="mini-btn mini-btn-amber mono"
-              style={{ minHeight: "42px", padding: "0 12px" }}
-              onClick={() => {
-                setOfflineDetailsOpen(true);
-                setScanningCamera(true);
-              }}
-            >
-              SCAN QR
-            </button>
-            <button
-              type="button"
               className="tactile-btn btn-emerald mono"
               style={{ padding: "10px 18px", fontSize: "12px" }}
               onClick={() => onJoinByCode(joinCodeInput)}
             >
-              LOCK
+              JOIN
+            </button>
+            <button
+              type="button"
+              className="mini-btn mini-btn-amber mono"
+              style={{ minHeight: "42px", padding: "0 12px" }}
+              onClick={() => {
+                setOfflineQrModalOpen(true);
+                setScanningCamera(true);
+              }}
+            >
+              SCAN QR
             </button>
           </div>
 
@@ -486,153 +531,189 @@ export const RadioTab: React.FC<RadioTabProps> = ({
             </button>
           </div>
 
-          <details
-            className="frosted-theme-card card"
-            open={offlineDetailsOpen}
-            onToggle={(e) => setOfflineDetailsOpen((e.target as HTMLDetailsElement).open)}
+          <button
+            type="button"
+            className="frosted-theme-card card offline-qr-trigger mono"
+            onClick={() => setOfflineQrModalOpen(true)}
           >
-            <summary className="mono" style={{ cursor: "pointer", fontSize: "10px", fontWeight: 800, color: "var(--accent-2-text)" }}>
-              + OFFLINE QR PAIR (NO INTERNET)
-            </summary>
-            <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "6px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-                <button
-                  type="button"
-                  className="mini-btn mono"
-                  style={{ padding: "9px 6px" }}
-                  onClick={async () => {
-                    try {
-                      await onPrepareClientOffer();
-                      setShowClientQr(true);
-                    } catch (err) {
-                      onShowBanner(err instanceof Error ? err.message : "MIC REQUIRED", true);
+            <QrGridIcon size={16} />
+            <span>OFFLINE QR PAIR (NO INTERNET)</span>
+          </button>
+
+          {offlineQrModalOpen && (
+            <div
+              className="modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Offline QR Pair"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) {
+                  setScanningCamera(false);
+                  setOfflineQrModalOpen(false);
+                }
+              }}
+            >
+              <div className="modal-box qr-popup-box">
+                <div className="row-between" style={{ width: "100%" }}>
+                  <span className="mono" style={{ fontSize: "12px", fontWeight: 800, color: "var(--accent-2-text)" }}>
+                    OFFLINE QR PAIR (NO INTERNET)
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-tool-btn"
+                    aria-label="Close Offline QR Popup"
+                    onClick={() => {
+                      setScanningCamera(false);
+                      setOfflineQrModalOpen(false);
+                    }}
+                  >
+                    <CloseIcon size={15} />
+                  </button>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", width: "100%" }}>
+                  <button
+                    type="button"
+                    className="mini-btn mono"
+                    style={{ padding: "9px 6px" }}
+                    onClick={async () => {
+                      try {
+                        await onPrepareClientOffer();
+                        setShowClientQr(true);
+                      } catch (err) {
+                        onShowBanner(err instanceof Error ? err.message : "MIC REQUIRED", true);
+                      }
+                    }}
+                  >
+                    1. SHOW MY QR
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn mini-btn-active mono"
+                    style={{ padding: "9px 6px" }}
+                    onClick={() => setScanningCamera(true)}
+                  >
+                    2. SCAN HOST QR
+                  </button>
+                </div>
+
+                {showClientQr && (
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px" }}>
+                    <div ref={qrBoxRef} className="qr-box" />
+                    <span className="mono" style={{ fontSize: "10px", color: "var(--text-muted)" }}>
+                      HOST SCANS THIS QR, THEN YOU SCAN HOST QR
+                    </span>
+                  </div>
+                )}
+
+                <QrScannerView
+                  active={scanningCamera}
+                  promptText="POINT CAMERA AT QR"
+                  onStop={() => setScanningCamera(false)}
+                  onError={(msg) => onShowBanner(msg, true)}
+                  onDecoded={async (decoded) => {
+                    setScanningCamera(false);
+                    const raw = (decoded || "").trim();
+                    const urlMatch = raw.match(/[?&](?:join|code)=(\d{4})/);
+                    if (urlMatch) {
+                      try {
+                        const parsed = new URL(raw);
+                        const ipParam = parsed.searchParams.get("ip");
+                        const wsParam = Number(parsed.searchParams.get("ws") || 8080);
+                        if (ipParam) {
+                          onChangeManualHostIp(`${ipParam}:${wsParam}`);
+                          onConnectDirectWs(ipParam, wsParam);
+                        } else if (
+                          (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+                          parsed.hostname !== "localhost" &&
+                          parsed.hostname !== "127.0.0.1"
+                        ) {
+                          const hp = parsed.port ? `${parsed.hostname}:${parsed.port}` : `${parsed.hostname}:8080`;
+                          onChangeManualHostIp(hp);
+                          onConnectDirectWs(parsed.hostname, Number(parsed.port || 8080));
+                        }
+                      } catch {}
+                      setOfflineQrModalOpen(false);
+                      onChangeJoinCode(urlMatch[1]);
+                      onJoinByCode(urlMatch[1]);
+                    } else if (/^\d{4}$/.test(raw)) {
+                      setOfflineQrModalOpen(false);
+                      onChangeJoinCode(raw);
+                      onJoinByCode(raw);
+                    } else if (raw.startsWith("BTZ1:") || raw.startsWith("{")) {
+                      try {
+                        await onAcceptClientAnswer(raw);
+                        setOfflineQrModalOpen(false);
+                        onShowBanner("OFFLINE P2P LINKED", false);
+                      } catch {
+                        onShowBanner("TAP 1. SHOW MY QR FIRST FOR OFFLINE PAIR", true);
+                      }
+                    } else {
+                      onShowBanner("UNRECOGNIZED MOTO-TALKIE QR", true);
                     }
                   }}
-                >
-                  1. SHOW MY QR
-                </button>
-                <button
-                  type="button"
-                  className="mini-btn mini-btn-active mono"
-                  style={{ padding: "9px 6px" }}
-                  onClick={() => setScanningCamera(true)}
-                >
-                  2. SCAN HOST QR
-                </button>
-              </div>
+                />
 
-              {showClientQr && (
-                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px" }}>
-                  <div ref={qrBoxRef} className="qr-box" />
-                  <span className="mono" style={{ fontSize: "10px", color: "var(--text-muted)" }}>
-                    HOST SCANS THIS QR, THEN YOU SCAN HOST QR
-                  </span>
-                </div>
-              )}
-
-              <QrScannerView
-                active={scanningCamera}
-                promptText="POINT CAMERA AT QR"
-                onStop={() => setScanningCamera(false)}
-                onError={(msg) => onShowBanner(msg, true)}
-                onDecoded={async (decoded) => {
-                  setScanningCamera(false);
-                  const raw = (decoded || "").trim();
-                  const urlMatch = raw.match(/[?&](?:join|code)=(\d{4})/);
-                  if (urlMatch) {
-                    try {
-                      const parsed = new URL(raw);
-                      const ipParam = parsed.searchParams.get("ip");
-                      const wsParam = Number(parsed.searchParams.get("ws") || 8080);
-                      if (ipParam) {
-                        onChangeManualHostIp(`${ipParam}:${wsParam}`);
-                        onConnectDirectWs(ipParam, wsParam);
-                      } else if (
-                        (parsed.protocol === "http:" || parsed.protocol === "https:") &&
-                        parsed.hostname !== "localhost" &&
-                        parsed.hostname !== "127.0.0.1"
-                      ) {
-                        const hp = parsed.port ? `${parsed.hostname}:${parsed.port}` : `${parsed.hostname}:8080`;
-                        onChangeManualHostIp(hp);
-                        onConnectDirectWs(parsed.hostname, Number(parsed.port || 8080));
-                      }
-                    } catch {}
-                    onChangeJoinCode(urlMatch[1]);
-                    onJoinByCode(urlMatch[1]);
-                  } else if (/^\d{4}$/.test(raw)) {
-                    onChangeJoinCode(raw);
-                    onJoinByCode(raw);
-                  } else if (raw.startsWith("BTZ1:") || raw.startsWith("{")) {
-                    try {
-                      await onAcceptClientAnswer(raw);
-                      onShowBanner("OFFLINE P2P LINKED", false);
-                    } catch {
-                      onShowBanner("TAP 1. SHOW MY QR FIRST FOR OFFLINE PAIR", true);
-                    }
-                  } else {
-                    onShowBanner("UNRECOGNIZED MOTO-TALKIE QR", true);
-                  }
-                }}
-              />
-
-              <details>
-                <summary className="mono" style={{ cursor: "pointer", fontSize: "10px", color: "var(--text-dim)" }}>
-                  MANUAL KEY FALLBACK
-                </summary>
-                <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginTop: "6px" }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" }}>
-                    <button
-                      type="button"
-                      className="mini-btn mono"
-                      onClick={async () => {
-                        let tok = clientLocalOfferToken;
-                        if (!tok) {
-                          try {
-                            tok = await onPrepareClientOffer();
-                          } catch {
-                            onShowBanner("MIC REQUIRED", true);
-                            return;
+                <details style={{ width: "100%" }}>
+                  <summary className="mono" style={{ cursor: "pointer", fontSize: "10px", color: "var(--text-dim)" }}>
+                    MANUAL KEY FALLBACK
+                  </summary>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginTop: "6px" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px" }}>
+                      <button
+                        type="button"
+                        className="mini-btn mono"
+                        onClick={async () => {
+                          let tok = clientLocalOfferToken;
+                          if (!tok) {
+                            try {
+                              tok = await onPrepareClientOffer();
+                            } catch {
+                              onShowBanner("MIC REQUIRED", true);
+                              return;
+                            }
                           }
-                        }
-                        onCopyText(tok, "RX KEY");
-                      }}
-                    >
-                      COPY MY KEY
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-btn mini-btn-active mono"
-                      onClick={async () => {
-                        try {
-                          await onAcceptClientAnswer(manualAnswerInput.trim());
-                        } catch {
-                          onShowBanner("INVALID HOST KEY", true);
-                        }
-                      }}
-                    >
-                      LOCK KEY
-                    </button>
+                          onCopyText(tok, "RX KEY");
+                        }}
+                      >
+                        COPY MY KEY
+                      </button>
+                      <button
+                        type="button"
+                        className="mini-btn mini-btn-active mono"
+                        onClick={async () => {
+                          try {
+                            await onAcceptClientAnswer(manualAnswerInput.trim());
+                            setOfflineQrModalOpen(false);
+                          } catch {
+                            onShowBanner("INVALID HOST KEY", true);
+                          }
+                        }}
+                      >
+                        JOIN KEY
+                      </button>
+                    </div>
+                    <textarea
+                      rows={2}
+                      readOnly
+                      value={clientLocalOfferToken}
+                      placeholder="MY KEY..."
+                      className="mono field-textarea"
+                      style={{ fontSize: "10px" }}
+                    />
+                    <textarea
+                      rows={2}
+                      value={manualAnswerInput}
+                      onChange={(e) => setManualAnswerInput(e.target.value)}
+                      placeholder="PASTE HOST KEY..."
+                      className="mono field-textarea"
+                      style={{ fontSize: "10px" }}
+                    />
                   </div>
-                  <textarea
-                    rows={2}
-                    readOnly
-                    value={clientLocalOfferToken}
-                    placeholder="MY KEY..."
-                    className="mono field-textarea"
-                    style={{ fontSize: "10px" }}
-                  />
-                  <textarea
-                    rows={2}
-                    value={manualAnswerInput}
-                    onChange={(e) => setManualAnswerInput(e.target.value)}
-                    placeholder="PASTE HOST KEY..."
-                    className="mono field-textarea"
-                    style={{ fontSize: "10px" }}
-                  />
-                </div>
-              </details>
+                </details>
+              </div>
             </div>
-          </details>
+          )}
 
           <button
             type="button"
@@ -759,6 +840,22 @@ export const RadioTab: React.FC<RadioTabProps> = ({
           </div>
 
           <div className="intercom-foot-center">
+            <button
+              type="button"
+              className={`btn-quick-rec mono${isRecording ? " recording" : ""}`}
+              title={isRecording ? "Stop Audio Recording" : "Start Quick Ride Recording"}
+              aria-pressed={isRecording}
+              onClick={onToggleRecording}
+            >
+              <RecordDotIcon size={12} />
+              <span>
+                {isRecording
+                  ? `${String(Math.floor(recordingSeconds / 60)).padStart(2, "0")}:${String(
+                      recordingSeconds % 60
+                    ).padStart(2, "0")}`
+                  : "REC"}
+              </span>
+            </button>
             {isHost && peerCount === 0 && (
               <button
                 type="button"

@@ -31,6 +31,8 @@ export interface RosterItem {
   role: "HOST" | "UNIT";
   muted: boolean;
   mutedByHost: boolean;
+  joinedAt?: number;
+  connectedAt?: number | null;
 }
 
 export interface PeerCardView {
@@ -41,6 +43,37 @@ export interface PeerCardView {
   mutedByHost: boolean;
   selfMuted: boolean;
   canVoiceSelect: boolean;
+  joinedAt?: number;
+  connectedAt?: number | null;
+}
+
+export interface RideSessionEvent {
+  time: string;
+  type: string;
+  detail: string;
+}
+
+export interface RideSessionLog {
+  sessionId: string;
+  rideCode: string;
+  startedAt: string;
+  endedAt: string | null;
+  durationSec: number;
+  hostCallsign: string;
+  role: "HOST" | "CLIENT";
+  peersJoined: string[];
+  recordingCount: number;
+  events: RideSessionEvent[];
+}
+
+export interface SavedRecording {
+  id: string;
+  rideCode: string;
+  startedAt: string;
+  durationSec: number;
+  mimeType: string;
+  url: string;
+  sizeBytes: number;
 }
 
 export interface DiscoveredRide {

@@ -274,7 +274,7 @@ function attachWebSocketServer(server) {
             sendWs(peerSocket, msg);
           }
         }
-        if (!alreadySeen) {
+        if (!alreadySeen && msg.type !== "WS_VOICE") {
           if (msg.type === "HOST_BEACON" && !msg.lanIp) {
             const ips = getPrimaryLanIps();
             if (ips.length > 0) {

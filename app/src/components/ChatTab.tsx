@@ -8,6 +8,7 @@ import {
   WaitUpCardIcon,
   WarnTriangleIcon
 } from "./Icons";
+import { ThemedSelect } from "./ThemedSelect";
 
 interface ChatTabProps {
   visible: boolean;
@@ -63,22 +64,19 @@ export const ChatTab: React.FC<ChatTabProps> = ({
         <label htmlFor="chatTargetSelect" className="visually-hidden">
           Chat Recipient
         </label>
-        <select
+        <ThemedSelect
           id="chatTargetSelect"
-          className="mono field-select"
-          style={{ width: "auto", padding: "5px 10px", fontSize: "10px" }}
+          ariaLabel="Chat Target"
+          compact
           value={chatTarget}
-          onChange={(e) => onChangeChatTarget(e.target.value)}
-        >
-          <option value="ALL">To: Group (All)</option>
-          {peers
-            .filter((p) => p.canVoiceSelect)
-            .map((p) => (
-              <option key={p.peerId} value={p.peerId}>
-                DM: @{p.callsign}
-              </option>
-            ))}
-        </select>
+          options={[
+            { value: "ALL", label: "To: Group (All)" },
+            ...peers
+              .filter((p) => p.canVoiceSelect)
+              .map((p) => ({ value: p.peerId, label: `DM: @${p.callsign}` }))
+          ]}
+          onChange={onChangeChatTarget}
+        />
       </div>
 
       <div className="quick-cards-grid">

@@ -16,35 +16,26 @@ interface LcdScreenProps {
   compact?: boolean;
 }
 
-function buildHeartbeatPath(levelPct: number, seedOffset: number): string {
-  const amp = Math.max(1.8, (levelPct / 100) * 11.2);
-  const w = 180;
-  const mid = 14;
-  const pts = [
-    [0, mid],
-    [16, mid],
-    [22, mid - amp * 0.25],
-    [27, mid + amp * 0.22],
-    [33, mid - amp * 0.95],
-    [39, mid + amp * 0.85],
-    [45, mid - amp * 0.36],
-    [52, mid],
-    [76, mid],
-    [82, mid - amp * (0.3 + seedOffset * 0.08)],
-    [87, mid + amp * 0.28],
-    [93, mid - amp * 1.0],
-    [99, mid + amp * 0.82],
-    [106, mid - amp * 0.3],
-    [114, mid],
-    [136, mid],
-    [142, mid - amp * 0.22],
-    [148, mid - amp * 0.82],
-    [154, mid + amp * 0.72],
-    [160, mid - amp * 0.24],
-    [167, mid],
-    [w, mid]
-  ];
-  return pts.map((pt, idx) => `${idx === 0 ? "M" : "L"}${pt[0].toFixed(1)} ${pt[1].toFixed(1)}`).join(" ");
+const SEGMENTS = 18;
+// Symmetric crisp acoustic envelope weightings so voice looks like a clean live telemetry analyzer
+const ENV_WEIGHTS = [
+  0.34, 0.48, 0.64, 0.78, 0.92, 1.0, 0.94, 0.82, 0.7,
+  0.74, 0.88, 1.0, 0.92, 0.78, 0.64, 0.5, 0.38, 0.28
+];
+
+function computeBarHeights(levelPct: number, phaseShift: number): number[] {
+  const clamped = Math.max(0, Math.min(100, levelPct));
+  const bars: number[] = [];
+  for (let i = 0; i < SEGMENTS; i++) {
+    const w = ENV_WEIGHTS[(i + phaseShift) % SEGMENTS];
+    if (clamped < 3) {
+      bars.push(18);
+    } else {
+      const h = Math.round(20 + (clamped / 100) * 80 * w);
+      bars.push(Math.min(100, h));
+    }
+  }
+  return bars;
 }
 
 export const LcdScreen: React.FC<LcdScreenProps> = ({
@@ -57,20 +48,12 @@ export const LcdScreen: React.FC<LcdScreenProps> = ({
   compact = false
 }) => {
   const roleBadge = role === "HOST" ? "HOST" : "RIDER";
-  const txPath = buildHeartbeatPath(txLevel, 0);
-  const rxPath = buildHeartbeatPath(rxLevel, 1);
+  const txBars = computeBarHeights(txLevel, 0);
+  const rxBars = computeBarHeights(rxLevel, 5);
 
   return (
     <div className="lcd-outer-group">
-      {/* Device count badge sits cleanly above LCD */}
-      <div className="lcd-device-count-row">
-        <div className="lcd-count-pill mono" aria-label={`Connected devices: ${statNodes}`}>
-          <SquadIcon size={13} />
-          <span>{statNodes}</span>
-        </div>
-      </div>
-
-      {/* Style 2: Dark Carbon OLED Telemetry LCD (switches crisp white-silver in Day mode) */}
+      {/* Style 2 OLED Carbon Telemetry LCD: Connected count badge integrated cleanly inside LCD */}
       <section
         aria-label="Radio LCD"
         className={`radio-lcd style2-oled${compact ? " compact" : " enlarged"}`}
@@ -78,7 +61,12 @@ export const LcdScreen: React.FC<LcdScreenProps> = ({
         <div className="lcd-top-grid">
           <span className="mono tel-role">{roleBadge}</span>
           <span className="mono tel-host-center">{hostCallsign || "RIDER-01"}</span>
-          <span aria-hidden="true" />
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <span className="lcd-inner-count mono" aria-label={`Connected devices: ${statNodes}`}>
+              <SquadIcon size={12} />
+              <span>{statNodes}</span>
+            </span>
+          </div>
         </div>
 
         <div className="lcd-code-row-style2">
@@ -92,39 +80,29 @@ export const LcdScreen: React.FC<LcdScreenProps> = ({
 
         <div className="tel-ecg-stack">
           <div className="ecg-lane ecg-tx">
-            <svg viewBox="0 0 180 28" preserveAspectRatio="none" className="ecg-svg" aria-hidden="true">
-              <path
-                d={txPath}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span className="mono ecg-tag">
-              TX
-              <br />
-              MIC
-            </span>
+            <span className="mono ecg-tag-left">TX MIC</span>
+            <div className="telemetry-bars" aria-hidden="true">
+              {txBars.map((h, idx) => (
+                <span
+                  key={idx}
+                  className={`tel-bar${txLevel > 4 ? " hot" : ""}`}
+                  style={{ height: `${h}%` }}
+                />
+              ))}
+            </div>
           </div>
 
           <div className="ecg-lane ecg-rx">
-            <svg viewBox="0 0 180 28" preserveAspectRatio="none" className="ecg-svg" aria-hidden="true">
-              <path
-                d={rxPath}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span className="mono ecg-tag">
-              RX
-              <br />
-              EAR
-            </span>
+            <span className="mono ecg-tag-left">RX EAR</span>
+            <div className="telemetry-bars" aria-hidden="true">
+              {rxBars.map((h, idx) => (
+                <span
+                  key={idx}
+                  className={`tel-bar${rxLevel > 4 ? " hot" : ""}`}
+                  style={{ height: `${h}%` }}
+                />
+              ))}
+            </div>
           </div>
         </div>
       </section>
