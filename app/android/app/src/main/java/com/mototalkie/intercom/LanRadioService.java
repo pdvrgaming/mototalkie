@@ -68,6 +68,8 @@ public class LanRadioService extends Service {
     private static volatile PacketListener activeListener;
     private static volatile LanRadioService runningInstance;
 
+    private WifiDirectNearbyHelper nearbyHelper;
+    private ServerSocket httpsServer;
     private volatile boolean running = false;
     private int udpPort = 45821;
     private int wsPort = 8080;
@@ -93,6 +95,10 @@ public class LanRadioService extends Service {
     public void onCreate() {
         super.onCreate();
         runningInstance = this;
+        nearbyHelper = new WifiDirectNearbyHelper(this, (lanIp, foundWsPort, foundCode, callsign) ->
+                dispatchIncomingPacket(
+                        "{\"type\":\"PROBE_HOST_FOUND\",\"lanIp\":\"" + lanIp + "\",\"wsPort\":" + foundWsPort + "}",
+                        false));
         createChannels();
     }
 
@@ -145,6 +151,10 @@ public class LanRadioService extends Service {
             acquireLocks();
             startUdpListener();
             startWsRelayServer();
+            startHttpsRelayServer();
+        }
+        if (nearbyHelper != null) {
+            nearbyHelper.startMode(mode, rideCode, callsign, wsPort);
         }
         if ("SCAN".equals(mode) || "CLIENT".equals(mode)) {
             startSubnetProbe();
@@ -156,8 +166,10 @@ public class LanRadioService extends Service {
     public void onDestroy() {
         running = false;
         runningInstance = null;
+        try { if (nearbyHelper != null) nearbyHelper.stopAll(); } catch (Exception ignored) {}
         try { if (udpSocket != null) udpSocket.close(); } catch (Exception ignored) {}
         try { if (wsServer != null) wsServer.close(); } catch (Exception ignored) {}
+        try { if (httpsServer != null) httpsServer.close(); } catch (Exception ignored) {}
         for (Socket s : wsClients) {
             try { s.close(); } catch (Exception ignored) {}
         }
@@ -298,6 +310,22 @@ public class LanRadioService extends Service {
         });
     }
 
+    private void startHttpsRelayServer() {
+        executor.execute(() -> {
+            try {
+                String myIp = getLocalIpv4Address();
+                javax.net.ssl.SSLContext sslCtx = SslCertUtil.getOrCreateSslContext(myIp);
+                httpsServer = sslCtx.getServerSocketFactory().createServerSocket();
+                httpsServer.setReuseAddress(true);
+                httpsServer.bind(new InetSocketAddress(8443));
+                while (running && !httpsServer.isClosed()) {
+                    Socket client = httpsServer.accept();
+                    executor.execute(() -> handleWsClient(client));
+                }
+            } catch (Exception ignored) {}
+        });
+    }
+
     private void handleWsClient(Socket socket) {
         try {
             InputStream in = socket.getInputStream();
@@ -309,13 +337,21 @@ public class LanRadioService extends Service {
                 req.append(new String(buf, 0, n, StandardCharsets.UTF_8));
                 if (req.indexOf("\r\n\r\n") >= 0) break;
             }
+            String reqStr = req.toString();
             String key = null;
-            for (String line : req.toString().split("\r\n")) {
+            String reqPath = "/";
+            String[] lines = reqStr.split("\r\n");
+            if (lines.length > 0 && lines[0].startsWith("GET ")) {
+                String[] parts = lines[0].split(" ");
+                if (parts.length >= 2) reqPath = parts[1];
+            }
+            for (String line : lines) {
                 if (line.toLowerCase().startsWith("sec-websocket-key:")) {
                     key = line.substring(18).trim();
                 }
             }
             if (key == null) {
+                serveEmbeddedAssetHttp(out, reqPath);
                 socket.close();
                 return;
             }
@@ -553,18 +589,88 @@ public class LanRadioService extends Service {
         });
     }
 
-    public static String getLocalIpv4Address() {
+    private void serveEmbeddedAssetHttp(OutputStream out, String rawPath) throws IOException {
+        String clean = rawPath == null ? "/" : rawPath.split("\\?")[0];
+        if (clean.equals("/") || clean.isEmpty()) clean = "/index.html";
+        if (clean.contains("..")) {
+            byte[] err = "Forbidden".getBytes(StandardCharsets.UTF_8);
+            out.write(("HTTP/1.1 403 Forbidden\r\nContent-Length: " + err.length + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            out.write(err);
+            out.flush();
+            return;
+        }
+        String assetRel = "public" + clean;
+        byte[] bodyBytes = readAssetBytes(assetRel);
+        if (bodyBytes == null) {
+            bodyBytes = readAssetBytes("public/index.html");
+            clean = "/index.html";
+        }
+        if (bodyBytes == null) {
+            byte[] nf = "Not Found".getBytes(StandardCharsets.UTF_8);
+            out.write(("HTTP/1.1 404 Not Found\r\nContent-Length: " + nf.length + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            out.write(nf);
+            out.flush();
+            return;
+        }
+        String mime = "application/octet-stream";
+        if (clean.endsWith(".html")) mime = "text/html; charset=utf-8";
+        else if (clean.endsWith(".js")) mime = "application/javascript; charset=utf-8";
+        else if (clean.endsWith(".css")) mime = "text/css; charset=utf-8";
+        else if (clean.endsWith(".png")) mime = "image/png";
+        else if (clean.endsWith(".jpg") || clean.endsWith(".jpeg")) mime = "image/jpeg";
+        else if (clean.endsWith(".svg")) mime = "image/svg+xml";
+        else if (clean.endsWith(".webmanifest") || clean.endsWith(".json")) mime = "application/json; charset=utf-8";
+
+        String headers = "HTTP/1.1 200 OK\r\nContent-Type: " + mime
+                + "\r\nContent-Length: " + bodyBytes.length
+                + "\r\nAccess-Control-Allow-Origin: *"
+                + "\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n";
+        out.write(headers.getBytes(StandardCharsets.UTF_8));
+        out.write(bodyBytes);
+        out.flush();
+    }
+
+    private byte[] readAssetBytes(String assetPath) {
+        try (InputStream is = getAssets().open(assetPath);
+             ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            byte[] tmp = new byte[8192];
+            int r;
+            while ((r = is.read(tmp)) != -1) baos.write(tmp, 0, r);
+            return baos.toByteArray();
+        } catch (IOException ignored) {
+            return null;
+        }
+    }
+
+    public static List<String> getAllLanIpv4Addresses() {
+        List<String> preferred = new java.util.ArrayList<>();
+        List<String> fallback = new java.util.ArrayList<>();
         try {
             List<NetworkInterface> ifaces = Collections.list(NetworkInterface.getNetworkInterfaces());
             for (NetworkInterface iface : ifaces) {
                 if (!iface.isUp() || iface.isLoopback()) continue;
+                String name = iface.getName().toLowerCase();
+                if (name.startsWith("rmnet") || name.startsWith("ccmni") || name.startsWith("dummy")
+                        || name.startsWith("tun") || name.startsWith("ppp") || name.startsWith("lo")) {
+                    continue;
+                }
+                boolean isWifiOrHotspot = name.contains("wlan") || name.contains("ap") || name.contains("swlan") || name.contains("p2p");
                 for (InetAddress addr : Collections.list(iface.getInetAddresses())) {
-                    if (addr instanceof Inet4Address && !addr.isLoopbackAddress()) {
-                        return addr.getHostAddress();
+                    if (addr instanceof Inet4Address && !addr.isLoopbackAddress() && !addr.isLinkLocalAddress()) {
+                        String ip = addr.getHostAddress();
+                        if (ip == null || ip.startsWith("127.") || ip.startsWith("169.254.")) continue;
+                        if (isWifiOrHotspot) preferred.add(ip);
+                        else fallback.add(ip);
                     }
                 }
             }
         } catch (Exception ignored) {}
-        return "";
+        preferred.addAll(fallback);
+        return preferred;
+    }
+
+    public static String getLocalIpv4Address() {
+        List<String> all = getAllLanIpv4Addresses();
+        return all.isEmpty() ? "" : all.get(0);
     }
 }

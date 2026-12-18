@@ -20,8 +20,13 @@ const MIME = {
   ".svg": "image/svg+xml",
   ".webmanifest": "application/manifest+json; charset=utf-8",
   ".json": "application/json; charset=utf-8",
-  ".png": "image/png"
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg"
 };
+
+const DIST_ROOT = path.join(ROOT, "app", "dist");
+const WEB_ROOT = fs.existsSync(path.join(DIST_ROOT, "index.html")) ? DIST_ROOT : ROOT;
 
 function getPrimaryLanIps() {
   const ips = [];
@@ -55,8 +60,8 @@ function requestHandler(req, res) {
     return;
   }
   const relPath = cleanUrl === "/" ? "index.html" : cleanUrl.replace(/^\/+/, "");
-  const filePath = path.resolve(ROOT, relPath);
-  const relFromRoot = path.relative(ROOT, filePath);
+  const filePath = path.resolve(WEB_ROOT, relPath);
+  const relFromRoot = path.relative(WEB_ROOT, filePath);
 
   if (relFromRoot.startsWith("..") || path.isAbsolute(relFromRoot)) {
     res.writeHead(403);

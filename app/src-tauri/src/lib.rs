@@ -5,7 +5,8 @@ use socket2::{Domain, Protocol, Socket, Type};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket};
 use std::sync::{
-    atomic::{AtomicBool, AtomicU16, Ordering},
+    atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering},
+    mpsc::{self, SyncSender},
     Arc, Mutex,
 };
 use std::thread;
@@ -16,18 +17,53 @@ const UDP_PORT: u16 = 45821;
 const WS_PORT: u16 = 45822;
 const MULTICAST_ADDR: Ipv4Addr = Ipv4Addr::new(239, 255, 42, 99);
 
+struct WsClient {
+    id: u64,
+    stream: TcpStream,
+}
+
 struct LanRadioState {
     running: Arc<AtomicBool>,
     ws_port: Arc<AtomicU16>,
-    ws_clients: Arc<Mutex<Vec<TcpStream>>>,
+    ws_clients: Arc<Mutex<Vec<WsClient>>>,
+    tx_outbound: SyncSender<String>,
 }
 
 impl Default for LanRadioState {
     fn default() -> Self {
+        let ws_clients: Arc<Mutex<Vec<WsClient>>> = Arc::new(Mutex::new(Vec::new()));
+        let clients_bg = ws_clients.clone();
+        let (tx_outbound, rx_outbound) = mpsc::sync_channel::<String>(128);
+        thread::spawn(move || {
+            let udp_sock = UdpSocket::bind("0.0.0.0:0").ok().map(|s| {
+                let _ = s.set_broadcast(true);
+                s
+            });
+            while let Ok(json) = rx_outbound.recv() {
+                broadcast_to_ws(&clients_bg, &json, None);
+                if json.contains("\"type\":\"WS_VOICE\"") {
+                    continue;
+                }
+                if let Some(ref sock) = udp_sock {
+                    let bytes = json.as_bytes();
+                    let _ = sock.send_to(bytes, SocketAddr::from(([127, 0, 0, 1], UDP_PORT)));
+                    let _ = sock.send_to(bytes, SocketAddr::from(([255, 255, 255, 255], UDP_PORT)));
+                    let _ = sock.send_to(bytes, SocketAddr::new(MULTICAST_ADDR.into(), UDP_PORT));
+                    for ip_str in enumerate_local_ipv4s() {
+                        if let Ok(ip) = ip_str.parse::<Ipv4Addr>() {
+                            let octets = ip.octets();
+                            let subnet_bcast = Ipv4Addr::new(octets[0], octets[1], octets[2], 255);
+                            let _ = sock.send_to(bytes, SocketAddr::new(subnet_bcast.into(), UDP_PORT));
+                        }
+                    }
+                }
+            }
+        });
         Self {
             running: Arc::new(AtomicBool::new(false)),
             ws_port: Arc::new(AtomicU16::new(WS_PORT)),
-            ws_clients: Arc::new(Mutex::new(Vec::new())),
+            ws_clients,
+            tx_outbound,
         }
     }
 }
@@ -195,18 +231,25 @@ fn send_ws_text_frame(stream: &mut TcpStream, text: &str) -> std::io::Result<()>
     stream.flush()
 }
 
-fn broadcast_to_ws(clients: &Arc<Mutex<Vec<TcpStream>>>, text: &str) {
+fn broadcast_to_ws(clients: &Arc<Mutex<Vec<WsClient>>>, text: &str, exclude_id: Option<u64>) {
     if let Ok(mut guard) = clients.lock() {
-        guard.retain_mut(|client| send_ws_text_frame(client, text).is_ok());
+        guard.retain_mut(|client| {
+            if Some(client.id) == exclude_id {
+                return true;
+            }
+            send_ws_text_frame(&mut client.stream, text).is_ok()
+        });
     }
 }
 
 fn handle_ws_connection(
     mut stream: TcpStream,
     app: AppHandle,
-    clients: Arc<Mutex<Vec<TcpStream>>>,
+    clients: Arc<Mutex<Vec<WsClient>>>,
     running: Arc<AtomicBool>,
 ) {
+    static NEXT_WS_ID: AtomicU64 = AtomicU64::new(1);
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(3)));
     let mut buf = [0u8; 4096];
     let n = match stream.read(&mut buf) {
         Ok(n) if n > 0 => n,
@@ -243,9 +286,15 @@ fn handle_ws_connection(
         return;
     }
 
+    let client_id = NEXT_WS_ID.fetch_add(1, Ordering::Relaxed);
+    let _ = stream.set_read_timeout(None);
     if let Ok(cloned) = stream.try_clone() {
+        let _ = cloned.set_write_timeout(Some(std::time::Duration::from_millis(120)));
         if let Ok(mut guard) = clients.lock() {
-            guard.push(cloned);
+            guard.push(WsClient {
+                id: client_id,
+                stream: cloned,
+            });
         }
     }
 
@@ -299,9 +348,12 @@ fn handle_ws_connection(
         } else if opcode == 0x1 {
             if let Ok(text) = String::from_utf8(payload) {
                 let _ = app.emit("lan-packet", text.clone());
-                broadcast_to_ws(&clients, &text);
+                broadcast_to_ws(&clients, &text, Some(client_id));
             }
         }
+    }
+    if let Ok(mut guard) = clients.lock() {
+        guard.retain(|c| c.id != client_id);
     }
 }
 
@@ -381,24 +433,7 @@ fn stop_lan_radio(state: State<'_, LanRadioState>) {
 
 #[tauri::command]
 fn send_lan_packet(state: State<'_, LanRadioState>, json: String) {
-    broadcast_to_ws(&state.ws_clients, &json);
-    if json.contains("\"type\":\"WS_VOICE\"") {
-        return;
-    }
-    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
-        let _ = sock.set_broadcast(true);
-        let bytes = json.as_bytes();
-        let _ = sock.send_to(bytes, SocketAddr::from(([127, 0, 0, 1], UDP_PORT)));
-        let _ = sock.send_to(bytes, SocketAddr::from(([255, 255, 255, 255], UDP_PORT)));
-        let _ = sock.send_to(bytes, SocketAddr::new(MULTICAST_ADDR.into(), UDP_PORT));
-        for ip_str in enumerate_local_ipv4s() {
-            if let Ok(ip) = ip_str.parse::<Ipv4Addr>() {
-                let octets = ip.octets();
-                let subnet_bcast = Ipv4Addr::new(octets[0], octets[1], octets[2], 255);
-                let _ = sock.send_to(bytes, SocketAddr::new(subnet_bcast.into(), UDP_PORT));
-            }
-        }
-    }
+    let _ = state.tx_outbound.try_send(json);
 }
 
 #[tauri::command]

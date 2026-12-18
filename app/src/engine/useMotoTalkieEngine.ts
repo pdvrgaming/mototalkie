@@ -204,6 +204,9 @@ export function buildJoinUrl(code: string, lanIp = "", wsPort = 8080): string {
       return u.toString();
     }
   } catch {}
+  if (lanIp && detectPlatform() === "android") {
+    return `https://${lanIp}:8443/?join=${code}&ip=${encodeURIComponent(lanIp)}&ws=${wsPort}`;
+  }
   return lanIp
     ? `mototalkie://join?code=${code}&ip=${encodeURIComponent(lanIp)}&ws=${wsPort}`
     : `mototalkie://join?code=${code}`;
@@ -369,8 +372,10 @@ export function useMotoTalkieEngine() {
   const lanBridgeRef = useRef<LanBridgeHandle | null>(null);
 
   const msgSeqRef = useRef<number>(0);
+  const voiceSeqRef = useRef<number>(0);
   const offlineSeqRef = useRef<number>(0);
   const seenMsgIdsRef = useRef<Set<string>>(new Set());
+  const seenVoiceIdsRef = useRef<Set<string>>(new Set());
   const wakeLockRef = useRef<{ release: () => Promise<void>; addEventListener: (ev: string, cb: () => void) => void } | null>(null);
 
   const statsTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -841,28 +846,61 @@ export function useMotoTalkieEngine() {
 
   const sendVoicePacket = useCallback(
     (packet: SignalEnvelope) => {
+      const vid = `${peerIdRef.current}-v-${++voiceSeqRef.current}`;
       const envelope: SignalEnvelope = {
         ...packet,
         from: peerIdRef.current,
         callsign: getCleanCallsign(),
+        msgId: vid,
         ts: Date.now()
       };
       const raw = JSON.stringify(envelope);
-      if (lanWsRef.current?.readyState === WebSocket.OPEN) {
-        try { lanWsRef.current.send(raw); } catch {}
+
+      // Single-best-transport delivery to avoid multi-path flooding / duplicate echo
+      if (envelope.to && envelope.to !== "ALL") {
+        const target = peersRef.current.get(envelope.to);
+        if (target?.dc && target.dc.readyState === "open") {
+          try {
+            target.dc.send(raw);
+            return;
+          } catch {}
+        }
       }
-      wsPoolRef.current.forEach((ws) => {
+
+      if (roleRef.current === "HOST") {
+        if (lanBridgeRef.current?.active) {
+          lanBridgeRef.current.send(envelope).catch(() => {});
+        } else if (lanWsRef.current?.readyState === WebSocket.OPEN) {
+          try { lanWsRef.current.send(raw); } catch {}
+        }
+        return;
+      }
+
+      // Client prefers one open direct host WebSocket -> local lanWs -> native bridge -> Host DC
+      for (const ws of wsPoolRef.current.values()) {
         if (ws.readyState === WebSocket.OPEN) {
-          try { ws.send(raw); } catch {}
+          try {
+            ws.send(raw);
+            return;
+          } catch {}
         }
-      });
-      peersRef.current.forEach((p, id) => {
-        if (envelope.to && envelope.to !== "ALL" && envelope.to !== id) return;
-        if (p.dc && p.dc.readyState === "open") {
-          try { p.dc.send(raw); } catch {}
-        }
-      });
-      lanBridgeRef.current?.send(envelope).catch(() => {});
+      }
+      if (lanWsRef.current?.readyState === WebSocket.OPEN) {
+        try {
+          lanWsRef.current.send(raw);
+          return;
+        } catch {}
+      }
+      if (lanBridgeRef.current?.active) {
+        lanBridgeRef.current.send(envelope).catch(() => {});
+        return;
+      }
+      const hostPeer =
+        (hostLogicalIdRef.current ? peersRef.current.get(hostLogicalIdRef.current) : undefined) ||
+        peersRef.current.get("OFFLINE-HOST");
+      if (hostPeer?.dc && hostPeer.dc.readyState === "open") {
+        try { hostPeer.dc.send(raw); } catch {}
+      }
     },
     [getCleanCallsign]
   );
@@ -897,7 +935,7 @@ export function useMotoTalkieEngine() {
       stopWsVoiceCapture();
       try {
         const src = ctx.createMediaStreamSource(stream);
-        const proc = ctx.createScriptProcessor(2048, 1, 1);
+        const proc = ctx.createScriptProcessor(1024, 1, 1);
         const silentGain = ctx.createGain();
         silentGain.gain.value = 0;
 
@@ -972,7 +1010,11 @@ export function useMotoTalkieEngine() {
 
         const nowAudio = ctx.currentTime;
         const prevHead = wsPlayHeadRef.current.get(senderId) || 0;
-        const startAt = prevHead > nowAudio && prevHead < nowAudio + 0.45 ? prevHead : nowAudio + 0.085;
+        // Strict low-latency jitter window [35ms..200ms] so delayed packets snap cleanly instead of creating echo/lag
+        const startAt =
+          prevHead > nowAudio + 0.005 && prevHead < nowAudio + 0.2
+            ? prevHead
+            : nowAudio + 0.035;
         wsPlayHeadRef.current.set(senderId, startAt + buf.duration);
         src.start(startAt);
       } catch {}
@@ -2088,25 +2130,27 @@ export function useMotoTalkieEngine() {
 
     if (msg.type === "WS_VOICE" && msg.rideCode === rideCodeRef.current && typeof msg.pcm === "string") {
       if (msg.to && msg.to !== "ALL" && msg.to !== peerIdRef.current) return;
+      if (msg.msgId) {
+        if (seenVoiceIdsRef.current.has(msg.msgId)) return;
+        seenVoiceIdsRef.current.add(msg.msgId);
+        if (seenVoiceIdsRef.current.size > 240) {
+          const oldest = seenVoiceIdsRef.current.values().next().value;
+          if (oldest) seenVoiceIdsRef.current.delete(oldest);
+        }
+      }
       const peer = msg.from ? peersRef.current.get(msg.from) : undefined;
       if (peer?.mutedByHost) return;
+      // Never overlay WebSocket PCM audio if direct WebRTC ICE audio is already live for this peer
+      if (peer && peer.connected) return;
       if (peer) {
         peer.lastSeen = Date.now();
-        if (!peer.connected && !peer.wsVoiceFallback) {
+        if (!peer.wsVoiceFallback) {
           peer.wsVoiceFallback = true;
           if (!peer.connectedAt) peer.connectedAt = Date.now();
           appendSessionEvent("WS_VOICE_ACTIVE", `${peer.callsign} via TCP WebSocket`);
           refreshOverallConnectionStatus();
           renderRoster();
         }
-      }
-      if (roleRef.current === "HOST" && (!msg.to || msg.to === "ALL") && msg.from) {
-        peersRef.current.forEach((p, id) => {
-          if (id === msg.from) return;
-          if (p.dc && p.dc.readyState === "open") {
-            try { p.dc.send(JSON.stringify(msg)); } catch {}
-          }
-        });
       }
       playWsVoiceFrame(String(msg.from || "UNIT"), String(msg.pcm), Number(msg.sr || WS_VOICE_SAMPLE_RATE));
       return;
@@ -2484,7 +2528,7 @@ export function useMotoTalkieEngine() {
         const ice = peer.pc.iceConnectionState;
         const dcOpen = Boolean(peer.dc && peer.dc.readyState === "open");
         if (ice !== "connected" && ice !== "completed" && !peer.wsVoiceFallback) {
-          if ((hasLanLink || dcOpen) && (now - peer.joinedAt >= 2500 || ice === "failed" || ice === "disconnected")) {
+          if ((hasLanLink || dcOpen) && (now - peer.joinedAt >= 3500 || ice === "failed")) {
             peer.wsVoiceFallback = true;
             if (!peer.connectedAt) peer.connectedAt = now;
             activatedWsFallback = true;
