@@ -548,7 +548,7 @@ public class LanRadioService extends Service {
                     });
                 }
                 pool.shutdown();
-                pool.awaitTermination(5, TimeUnit.SECONDS);
+                pool.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
             } catch (Exception ignored) {}
         });
     }
